@@ -14,3 +14,8 @@ prototypes/scenario_workbook/output/
 
 # O37 shock calibration: public-data panels and downloads (regenerable)
 analysis/o37_shock_calibration/data/
+
+# Richmond-supplied data files (client-confidential; never commit). Canonical home is ~/client_data/richmond/ outside the repo
+Richmondlaw_FAO_data/
+client_data/
+*.local.yaml
