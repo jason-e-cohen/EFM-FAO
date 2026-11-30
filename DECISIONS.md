@@ -4,6 +4,29 @@
 
 ## 1. Decisions by date
 
+### November 30, 2026 (Jason): Brandon's Nov 23 reply and the Richmond data (BR-1 to BR-13; spec 0D)
+
+Source: Brandon Metheny's email of Nov 23 and two Richmond files (state counts for the 2024 to 2026 entering classes by state of permanent residency; weekly applications for the 2025-26 and 2026-27 cycles). The email, the files and the PD-0 profile stay in `~/client_data/richmond/`, outside the repository (BR-10). No figure taken from the files is recorded here.
+
+| Decision | IDs |
+|---|---|
+| Class: cap 150 (the physical ceiling), target 140, acceptable range 130 to 148 (`class.range` replaces the symmetric band of 4); supported and tested from 100 to 150. 140 was a goal, never a hard cap (consistent with 2025's 146). Supersedes the Nov 13 "hard cap 140" and, for Richmond, BM-3's "target equals cap". Brandon asked to confirm that Dean Rooksby agrees | BR-1, OD-11 |
+| LSAT targets: median 166 (the goal) and 165, 25th percentile 161 (replaces the 158 placeholder), 10th 158, 75th 167, each one point above the fall 2026 class (Brandon). His limit on the 10th-to-75th spread (10 points or less) is met by the targets and is not a separate metric. The LSAT rows stay held until OD-14 | BR-2, OD-13 |
+| Score floor stays 154: a band lower bound, and Brandon's "under 155" falls in the 154 band, which is the grid's resolution. His high-GPA exception is not modeled (one GPA boundary) | BR-3 |
+| Revenue goal basis `all_jd`: the goal covers the whole law school; campus sets it at 60% of expenses from a figure Richmond proposes, and it is negotiable. Continuing revenue follows Richmond's rule (3L = this year's 2L; 2L = this year's 1L plus 1; awards fixed in dollars; full rides raised to the new tuition), so it moves with tuition. `continuing_ntr_usd` becomes derived from two client inputs, the paying continuing count and their award total. Holding it fixed would understate a tuition change's revenue effect by roughly two-thirds (order of magnitude from public 509 figures). OD-05 narrows to the discount rate | BR-4, OD-05 |
+| Full ride = an award equal to tuition, renewed at the new tuition; no stipend assumed (Brandon asked to confirm). OD-15 closed provisionally | BR-5, OD-15 |
+| Projected admit rate (Total projected admits / Total projected applications) per scenario on Summary section A and the Overview; admit rate by cohort on History. A readout only: no constraint, and the optimizer's admit-rate dimension stays deferred | BR-6 |
+| Pool growth to date keeps the spec 0A item 6 definition (complete applications at or above `score.pool_threshold`). Richmond's weekly file counts all applications, so `pool_ytd_growth` stays blank until counts at 165 and above arrive. Weeks anchored to the September 1 opening are accepted | BR-7 |
+| Segment shares (BM-9): per history cohort and stage (applications, admits, enrolled), NY and PA over all out-of-state rows of the state file, the same share in every score band and GPA class (the residency-level fallback); applicants with no state are not reassigned. Judgment call: stage-specific shares reproduce the observed segment counts, while one application share would give segment cells the out-of-state yield and overstate segment enrolled. The segment yield gap is not distinguishable from zero at these counts, so the label says the counts are allocated from state totals. NY and PA counts by LSAT band would change it. Done in data preparation (`prep/`), outside `sw/` | BR-8, BM-9 |
+| Brandon's fall 2026 LSAT percentiles enter the History reconciliation as "client-reported (preliminary)" until the 2026 509 is published; the values go in the local config only | BR-9 |
+| Data handling: Richmond files live in `~/client_data/richmond/<date>_<source>/`, outside the repository and outside the advisor chat's reach, and are read only by Claude Code on Jason's Mac; the advisor chat works from Jason's summaries and aggregates. `config/richmond.yaml` (committed) holds Brandon's stated policy settings and public figures; anything taken from Richmond's files, and financial figures, go in a local config outside the repository, merged at build (`--config-local`; paths inside the repository refused). `.gitignore` covers `Richmondlaw_FAO_data/`, `client_data/` and `*.local.yaml` (commit 5a10139). Recorded in `CLAUDE.md` | BR-10 |
+| Brandon's question 1 (the step-down below 166): no build. The step-size table measures each step; Richmond writes a smoothed schedule as its own scenario, scored under the Low, Middle and High response; goal-seek and schedule authoring stay deferred | BR-11 |
+| Brandon's question 2 (an Early Decision award): not in this pass; OD-17 | BR-12 |
+| Brandon's question 3 (admit rate): BR-6 plus a scenario Richmond writes. The admit-rate optimizer dimension and marginal-admit yield stay deferred; Notes on method say admit-rate changes move no yield | BR-13 |
+| PD-0 (profile of the two files) accepted: aggregates only, no student-level data, repository unchanged, fixture not opened. The state file's 2026 column is the complete fall 2026 class; the current cycle appears only in the weekly file. Small differences from the public 509 are consistent with applicants who have no state in the file (not verified); nothing adjusted | PD-0 |
+
+**Richmond pre-delivery pass, sequence.** PD-1 (generic code on synthetic data, spec 0D) builds from the `phase5-accepted` tag, followed by a separate reviewer session. PD-2 (the `prep/` step on Richmond's cells and the live Scenario 4 build) waits for OD-18: Richmond's cell-level history, 2026-27 tuition (OD-09), the continuing counts and award totals, and the revenue target; without an answer to OD-14 the LSAT rows stay held. Then an independent pre-delivery review, desktop Excel on Mac and Windows, and Jason's review before anything goes through the secure channel.
+
 ### November 23, 2026 (Jason): client label conventions
 
 | Decision | IDs |
@@ -205,15 +228,17 @@ Net-price yield response; goal-seek helper and schedule authoring layer; dashboa
 ## 4. Open decisions and questions
 | ID | Question | Who |
 |---|---|---|
-| OD-05 / O42 | Which discount rate Dean Rooksby means (entering class or all JD; fees); whether it is a hard constraint | Brandon |
+| OD-05 / O42 | Which discount rate Dean Rooksby means (entering class or all JD; fees); whether it is a hard constraint. The revenue-goal basis is settled (`all_jd`, BR-4, Nov 30) | Brandon |
 | OD-08 | The class target path toward 100 to 115 | Brandon |
-| OD-09 | 2027 settled at $63,500 (Nov 18); the 2026-27 base-cycle tuition for `tuition_base` and the path after 2027 remain open | Brandon / Jason |
+| OD-09 | 2027 settled at $63,500 (Nov 18); the 2026-27 base-cycle tuition for `tuition_base` and the path after 2027 remain open. Blocks the live build (the loader requires `tuition_base` and `tuition_by_cohort`); asked Nov 23; Richmond's published cost page or the 2026 509 would also settle it | Brandon / Jason |
 | OD-10 | Whether Richmond's budget figure covers total aid (merit, need, specialty) or merit only | Brandon |
-| OD-11 | Whether 140 was a hard cap in 2025 (the 509 first-year class was 146) | Brandon |
-| OD-13 | The percentile target Brandon wants (placeholder 25th percentile at 158) | Brandon |
+| OD-11 | Closed Nov 30 (BR-1): 140 is a goal; 150 is the physical ceiling | Closed |
+| OD-13 | Closed Nov 30 (BR-2): 10th 158, 25th 161, median 166, 75th 167 | Closed |
 | OD-14 | Which LSAT the Yellow Arrows grid bands students by (highest, most recent or average); holds Scenario 4's median and percentile rows | Brandon |
-| OD-15 | Whether "full ride" means full tuition with no stipend (BM-8) | Brandon |
+| OD-15 | Closed provisionally Nov 30 (BR-5): full tuition, renewed at the new tuition; no stipend still to confirm | Brandon |
 | OD-16 | Whether Scenario 4's $10,000 need cut is a fixed amount (as built) or a lower per-student rate | Brandon |
+| OD-17 | Early Decision award (Brandon's example: the same award for every ED admit): its design (flat, the greater of flat or the grid award, an LSAT minimum) and whether to model ED as a committed block outside the grid. Needs ED applications, admits and enrolled by LSAT band for three cycles. Not in the pre-delivery pass (BR-12) | Brandon / Jason |
+| OD-18 | Richmond data still to come (asked Nov 23): cell-level history 2024 to 2026 (applications, admits, award dollars, enrolled by residency x LSAT band x GPA class); NY and PA by LSAT band; weekly complete applications at LSAT 165 and above for both cycles; count and residency coding of applicants with no state; continuing counts and award totals for this year's 1L and 2L classes; the revenue target and what it covers (JD only, other programs, fees); Dean Rooksby's agreement with BR-1 | Brandon |
 | O41 | Basis closed Nov 18 (509 excludes unscored students, as the fixture does). Still open: the 509's exact percentile convention (it can move a probability by a few points near a tie; R4-08) and how deferrals enter 509 yield | Jason (509 instructions) |
 | O43 | Small-cell rule for files, the policy document and public material (methodology section 9) | Cat |
 | O36 | Screen re-run without the guardrail (frozen until a client considers a price test) | Later |
