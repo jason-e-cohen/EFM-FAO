@@ -226,19 +226,32 @@ def test_section_layout_without_libreoffice(py_sections):
         trows = [r for r in range(1, src.max_row + 1) if lo.is_title(src.cell(r, 1))]
         assert len(trows) >= 10 and all(lo.is_title(src.cell(r, 4)) for r in trows)
         from sw import dictionary as DD
-        ct = next(ws for t, ws in secs.items() if t == "F. " + DD.label("OUT-115"))
+        ct = next(ws for t, ws in secs.items() if t == lo.page_title("F. " + DD.label("OUT-115")))     # v0.6.5
         hr = next(r for r in range(2, ct.max_row + 1) if lo._is_header(ct.cell(r, 1)))
         sc = next(c for c in range(1, ct.max_column + 1) if ct.cell(hr, c).value == DD.label("OUT-128"))
         assert all(ct.cell(r, sc).alignment.indent == 1 for r in range(hr + 1, ct.max_row + 1)
                    if isinstance(ct.cell(r, sc).value, str) and ct.cell(r, sc).value)
+        # [v0.6.5, P5-2] the 'not applicable' status stays on one line; the class table, printed across pages, carries
+        # only its question in A:B (continued pages repeat A:B) and the rest of the title and the notes from column C
+        na = [r for r in range(hr + 1, ct.max_row + 1) if ct.cell(r, sc).value == labels.CT_NOT_APPLICABLE]
+        assert na and all((ct.row_dimensions[r].height or lo.LINE_PT) <= lo.LINE_PT + 0.01 for r in na)
+        full = "F. " + DD.label("OUT-115")
+        assert ct.cell(1, 1).value == lo.page_title(full, cap=45) == "F. What does a smaller class cost?"
+        assert ct.cell(1, 3).value and full.endswith(ct.cell(1, 3).value)
+        assert ct.cell(2, 1).value in (None, "") and str(ct.cell(2, 3).value).startswith(labels.RESPONSE_LABEL)
+        # the three whole-JD-program rows read as one line under the entering-class goal
+        sb = next(w for t, w in secs.items() if t.startswith("B. "))
+        vals = [sb.cell(r, c).value for r in range(1, sb.max_row + 1) for c in range(1, sb.max_column + 1)]
+        assert labels.NOT_USED not in vals and vals.count(DD.lab("jd_rows_collapsed")) == 1
+        assert labels.NOT_USED_ENTERING in vals
     from sw import dictionary as DD
     u, h = _by_title(py_sections[False][0]), _by_title(py_sections[True][0])
-    held_secs = ["F. " + DD.label(x) for x in ("OUT-099", "OUT-087", "OUT-115", "OUT-111")]
+    held_secs = [lo.page_title("F. " + DD.label(x)) for x in ("OUT-099", "OUT-087", "OUT-115", "OUT-111")]
     assert set(held_secs) <= set(u)
     for t in held_secs:
         heads_h = [c.value for row in h[t].iter_rows() for c in row if lo._is_header(c)]
         assert labels.HELD_COLUMNS in heads_h, t
-    t = "F. " + DD.label("OUT-099")
+    t = lo.page_title("F. " + DD.label("OUT-099"))
 
     def width(ws):
         maxc = max(c for c in range(1, ws.max_column + 1)
@@ -280,10 +293,13 @@ def test_layout_check_catches_figure_column_run_on(main_wb, lo_profile, tmp_path
     from sw import labels
     wb = openpyxl.load_workbook(_sections(main_wb, lo_profile))
     ws = next(w for w in wb.worksheets if w.oddHeader.center.text.startswith("B. "))
-    hits = [(r, c) for r in range(2, ws.max_row + 1) for c in range(3, ws.max_column + 1)
-            if ws.cell(r, c).value == labels.NOT_USED_ENTERING and ws.cell(r, c + 1).value in (None, "")]
-    assert hits
-    r, c = max(hits, key=lambda x: x[1])
+    # v0.6.5 (P5-2): the render now prints the not-used rows as one merged line, so the text is planted in the last
+    # scenario column of a figure row, as the Nov 20 render had it
+    hr = next(r for r in range(2, ws.max_row + 1) if lo._is_header(ws.cell(r, 1)))
+    c = max(cc for cc in range(3, ws.max_column + 1) if ws.cell(hr, cc).value not in (None, ""))
+    r = next(rr for rr in range(hr + 1, ws.max_row + 1) if isinstance(ws.cell(rr, c).value, (int, float)))
+    assert ws.cell(r, c + 1).value in (None, "")
+    ws.cell(r, c).value = labels.NOT_USED_ENTERING
     span = max(m.max_col for m in ws.merged_cells.ranges)
     assert span > c                      # the notes run past the last scenario column: the old run-on room
     al = copy(ws.cell(r, c).alignment)
@@ -300,7 +316,7 @@ def test_layout_check_catches_crowded_header(main_wb, lo_profile, tmp_path):
     (the Nov 20 "mean ntr_y1" beside "P(ntr_y1 at or above target)") is a layout problem."""
     wb = openpyxl.load_workbook(_sections(main_wb, lo_profile))
     from sw import dictionary as DD
-    ws = next(w for w in wb.worksheets if w.oddHeader.center.text == "F. " + DD.label("OUT-087"))
+    ws = next(w for w in wb.worksheets if w.oddHeader.center.text == lo.page_title("F. " + DD.label("OUT-087")))
     hr = next(r for r in range(2, ws.max_row + 1) if lo._is_header(ws.cell(r, 1)))
     head = DD.label("OUT-088")                                   # Phase 5: "Expected class"
     c = next(c for c in range(2, ws.max_column) if ws.cell(hr, c).value == head)
@@ -362,6 +378,7 @@ def test_render_overview_and_charts(main_wb, lo_profile, tmp_path):
     total = sum(lo.col_pt(widths.get(c, 8.43)) for c in range(1, used + 1))
     assert total * ch.page_setup.scale / 100 <= lo.PAGE_WIDTH_PT, (total, ch.page_setup.scale)
     ov = wb["Overview"]
+    assert ov.print_title_rows == "$3:$3"         # [v0.6.5] the column-heading row repeats, not the first section title
     texts = [ov.cell(r, c).value for r in range(1, ov.max_row + 1) for c in range(3, ov.max_column + 1)]
     assert labels.PROB_UNDER in texts                                 # the synthetic GPA median is under 5%
     probs = [ov.cell(r, c) for r in range(1, ov.max_row + 1) for c in range(3, ov.max_column + 1)

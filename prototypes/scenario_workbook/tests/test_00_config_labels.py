@@ -27,13 +27,20 @@ def test_synthetic_config_loads():
 def test_label_text():
     assert labels.RESPONSE_LABEL == "Response based on client-input"
     assert labels.ASSUMPTION_LABEL == "Includes client-input assumptions (yield shift, application lift)"
-    assert labels.shock_label(0.1) == "Year-to-year variation assumed (s = 0.1), not yet calibrated"
+    assert labels.shock_label("illustrative", 0.1) == "Year-to-year variation assumed (s = 0.1), not yet calibrated"
+    # [v0.6.5, O37] the public text (spec 0C), figures rounded to 3 decimals; no label under client
+    assert labels.shock_label("public", 0.11828, 0.11, 0.04348, 3) == (
+        "Year-to-year variation included: 0.11 from public ABA data on law school yields (fall 2011 to 2025 entering "
+        "classes) plus 0.043 for the uncertainty in a starting point built from 3 of your past classes; total 0.118.")
+    assert labels.shock_label("client", 0.1) == ""
     assert labels.SEGMENT_SHARE_LABEL == "Segment share assumed, not from client data"
     assert labels.RANGE_OUTCOME == "Likely range (90%)"                      # spec v0.6.4 CP-2
-    assert labels.RANGE_CASES == "Low and High price-response cases"
+    assert labels.RANGE_CASES == "Less and more responsive cases (how strongly admitted students respond to aid)"
     assert labels.fmt_prob(0.03, "illustrative") == "under 5%"
     assert labels.fmt_prob(0.97, "illustrative") == "over 95%"
-    assert labels.fmt_prob(0.03, "public") == "3%"
+    assert labels.fmt_prob(0.03, "public") == "under 5%"            # [v0.6.5, O37] the display stays under public
+    assert labels.fmt_prob(0.97, "public") == "over 95%"
+    assert labels.fmt_prob(0.03, "client") == "3%"
 
 
 def test_no_guardrail_language():

@@ -33,7 +33,7 @@ import pytest
 import yaml
 
 from conftest import ROOT
-from sw import cells as C, dictionary as DD, labels, ledger as L
+from sw import cells as C, dictionary as DD, labels, ledger as L, risk
 
 PROTECTED = re.compile(r"\b(race|races|racial|ethnicity|ethnic|gender|sex)\b", re.I)
 STUDENT = re.compile(r"\b(student_id|student id|first_name|last_name|full_name|e-?mail|date_of_birth|birth ?date|"
@@ -218,8 +218,8 @@ def test_labels_where_section_4_requires(books):
     for bk in books:
         wb, run = bk["values"], bk["bundle"]["info"]["run"]
         cfg = run.cfg
-        shock = labels.shock_label(cfg["risk"]["common_shock_sd"])
-        illustrative = cfg["risk"]["shock_source"] == "illustrative"
+        shock = risk.shock_text(cfg, run.cells)                  # [v0.6.5, O37]
+        illustrative = labels.shock_on(cfg["risk"]["shock_source"])
         # RESPONSE_LABEL on every sheet with response-dependent outputs (title or note rows)
         for sh in RESPONSE_SHEETS:
             if sh not in wb.sheetnames:
@@ -279,17 +279,18 @@ def test_labels_where_section_4_requires(books):
         assert set(outcome) == {s.name for s in run.scenarios}
         flagged = 0
         for s in run.scenarios:
-            want = labels.ASSUMPTION_LABEL in L.scenario_labels(s, cfg)
+            want = labels.ASSUMPTION_LABEL in L.scenario_labels(s, cfg, run.cells)
             flagged += want
             assert (labels.ASSUMPTION_LABEL in outcome[s.name]) == want, (bk["name"], s.name)
             assert labels.RESPONSE_LABEL in outcome[s.name]
-            assert (shock in outcome[s.name]) == illustrative
+            assert (shock.rstrip(".") in outcome[s.name]) == illustrative
         if bk["name"] == "edge":
             assert 0 < flagged < len(run.scenarios)
     # README: every label and both range kinds
     readme = " ".join(v for sh, _, v in _strings(books[0]["values"]) if sh == "README")
     for t in (labels.RESPONSE_LABEL, labels.ASSUMPTION_LABEL, labels.SEGMENT_SHARE_LABEL, labels.RANGE_OUTCOME,
-              labels.RANGE_CASES, labels.PROB_UNDER, labels.PROB_OVER, "Year-to-year variation assumed"):
+              labels.RANGE_CASES, labels.PROB_UNDER, labels.PROB_OVER, "Year-to-year variation assumed",
+              "Year-to-year variation included", "s = sqrt(s_year^2 + s_base^2)"):      # [v0.6.5, O37]
         assert t in readme, t
 
 
@@ -309,8 +310,8 @@ def test_chart_titles_and_notes(main_wb, hold_wb, which):
     b = main_wb if which == "main" else hold_wb
     cfg = b["info"]["run"].cfg
     meta = b["info"]["layout"]["chart_meta"]
-    shock = labels.shock_label(cfg["risk"]["common_shock_sd"])
-    illustrative = cfg["risk"]["shock_source"] == "illustrative"
+    shock = risk.shock_text(cfg, b["info"]["run"].cells)     # [v0.6.5, O37]
+    illustrative = labels.shock_on(cfg["risk"]["shock_source"])
     want = {DD.lab(k): k for k in ("chart_class", "chart_ntr", "chart_chances", "chart_pool", "chart_pool_cap",
                                    "chart_class_size", "chart_tuition", "chart_yield", "chart_merit")}
     assert sorted(m["title"] for m in meta) == sorted(want)

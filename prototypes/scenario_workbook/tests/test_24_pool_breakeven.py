@@ -60,11 +60,11 @@ def _check_note(got, e_lo, e_hi, grid):
 
 def test_breakeven_multipliers_through_the_ledger(syn_cfg, worlds):
     cfg = syn_cfg
-    s = cfg["risk"]["common_shock_sd"]
     rho = cfg["risk"]["shock_corr_above_below"]
     grid = cfg["risk"]["pool_grid"]
     kinds = set()
     for seed, cells, base, sc in _cases(cfg, worlds):
+        s = risk.total_s(cfg, cells)                    # [v0.6.5, O37]
         ps = strip.pool_strip(cells, cfg, sc, base)
         be = ps["pool_breakeven_m"]
         assert ps["pool_breakeven_label"] == labels.POOL_BREAKEVEN_LABEL

@@ -234,7 +234,7 @@ def summary_labels(wb):
             continue
         if v in scen or v == labels.RESPONSE_LABEL:
             continue
-        out.add(re.sub(r"^[FH]\. ", "", v) if re.match(r"^[FH]\. (What|Yield|Application|Groups)", v) else v)
+        out.add(re.sub(r"^[FH]\. ", "", v) if re.match(r"^[FH]\. (What|Yield|Application|Groups|How|Top-score)", v) else v)
     return out
 
 

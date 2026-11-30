@@ -434,7 +434,7 @@ def test_entering_rows_and_targets(main_wb, edge_wb):
         assert close(eff, cfg["ntr_target"] - (cfg["continuing_ntr_usd"] if all_jd else 0))
         for a in (DD.label("OUT-045"), DD.label("OUT-046")):
             v = ws.cell(row[a], 3).value
-            assert (v == labels.NOT_USED_ENTERING) != all_jd, (a, v)
+            assert (v == labels.NOT_USED) != all_jd, (a, v)              # [v0.6.5, P5-2] one short line
 
 
 def test_hold_in_python(tmp_path):

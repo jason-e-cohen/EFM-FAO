@@ -42,6 +42,8 @@ from .config import (excel_round0, ntr_target_effective, pct_lattice_n, plan_inc
 CASE_SHEET = {"low": "Ledger_Low", "middle": "Ledger_Middle", "high": "Ledger_High"}
 CASE_TITLE = {"low": "Low", "middle": "Middle", "high": "High"}
 SEG_NONE = "(none)"
+# [v0.6.5, O37] labels.shock_on in Excel (no OR: spec section 6 formula vocabulary)
+XL_SHOCK_ON = '((in_shock_source="illustrative")+(in_shock_source="public")>0)'
 BIG = "1E+99"
 SHEETS = ["README", "Overview", "Charts", "Inputs", "History", "Response", "Levers", "Ledger_Low", "Ledger_Middle",
           "Ledger_High", "Summary", "Trim", "Distribution", "Checks", "RunLog"]          # CP-4: Overview after README
@@ -66,10 +68,10 @@ LEVER_FIELDS = [  # (field, dictionary id of its plain label, kind): kind num, i
 ]
 BLOCK = ["in_seg", "elig", "apps", "rate", "admits", "award_base", "incentive", "award", "shift", "yield", "evidence",
          "mu", "enrolled", "spend", "w"]
-BLOCK_HEAD = {"in_seg": "in segment", "elig": "incentive eligible", "apps": "applications", "rate": "admit rate",
-              "admits": "admits", "award_base": "award base", "incentive": "incentive", "award": "award",
-              "shift": "yield shift (pts)", "yield": "yield", "evidence": "evidence", "mu": "expected enrolled",
-              "enrolled": "enrolled", "spend": "merit $", "w": "net tuition weight"}
+# Ledger block headers: dictionary rows (spec 0C P5-1; the header text is the row's client_label)
+BLOCK_HEAD = {"in_seg": "LG-023", "elig": "LG-024", "apps": "LG-025", "rate": "LG-026", "admits": "LG-027",
+              "award_base": "LG-028", "incentive": "LG-029", "award": "LG-030", "shift": "LG-031", "yield": "LG-032",
+              "evidence": "LG-033", "mu": "LG-034", "enrolled": "LG-035", "spend": "LG-036", "w": "LG-037"}
 
 
 def a1(r, c, abs_=True):
@@ -152,6 +154,20 @@ class Book:
         self.srow = {}                                            # CP-3: (dictionary id, instance) -> Summary row
         self.inp = {}
         self.inp_list = {}
+        self.shock = risk.shock_parts(self.cfg, self.cells)        # [v0.6.5, O37] s_year, s_base, s, H
+        self.shock_on = labels.shock_on(self.cfg["risk"]["shock_source"])
+        self.shock_txt = risk.shock_text(self.cfg, self.cells)
+
+    def shock_x(self, period=True):
+        """Excel expression for SHOCK_LABEL, live: the public text from s_year, s_base, H and s on Inputs, the
+        illustrative text under illustrative, "" under client [v0.6.5, O37]. period=False: as a label-list item,
+        without the closing period (risk.shock_labels)."""
+        text = labels.SHOCK_LABEL if period else labels.SHOCK_LABEL.rstrip(".")
+        pub = NAR.template_formula(text, {
+            "s_year": "ROUND(in_common_shock_sd,3)", "s_base": "ROUND(in_s_base,3)", "H": str(self.shock["H"]),
+            "s": "ROUND(in_s,3)"})
+        ill = NAR.template_formula(labels.SHOCK_LABEL_ILLUSTRATIVE, {"s": "ROUND(in_s,3)"})
+        return f'IF(in_shock_source="public",{pub},IF(in_shock_source="illustrative",{ill},""))'
 
     # ------------------------------------------------------------------------------------------------------------
     # formats and writing
@@ -181,12 +197,17 @@ class Book:
             self.f["in_" + k] = F(dict(inp, num_format=nf))
             self.f["inh_" + k] = F(dict(inh, num_format=nf))
         self.f["in_textw"] = F(dict(inp, text_wrap=True))
+        # [v0.6.5, P5-2] break-even multiples: numbers and their text results right-aligned alike, so a text never sits
+        # against the number in the column to its left
+        self.f["r3r"] = F(dict(base, num_format="0.000", align="right", text_wrap=True))
         self.f["changed"] = F({"bg_color": "#D9D9D9"})
         self.f["ignored"] = F({"font_strikeout": True, "font_color": "#555555"})
         self.f["clamp_lo"] = F({"num_format": '"under 5%"'})
         self.f["clamp_hi"] = F({"num_format": '"over 95%"'})
         self.f["mergew"] = F(dict(base, text_wrap=True, valign="top"))
         self.f["hold"] = F(dict(base, text_wrap=True, valign="top", align="left", indent=1))  # Phase 4.2: padded
+        # [v0.6.5, P5-2] on the Overview the hold text sits on its label's line (labels there are bottom-aligned)
+        self.f["hold_ov"] = F(dict(base, text_wrap=True, valign="bottom", align="left", indent=1))
         self.f["tr"] = F(dict(base, align="right"))                          # CP-4: Overview range text
         self.f["setting"] = F(dict(base, font_color="#7F7F7F", font_size=8))   # CP-1: the grey setting column
         # Phase 4.2: a score-band lower bound, with the lowest band (lower bound 0 or less) shown as "below {next}"
@@ -240,6 +261,9 @@ class Book:
         for p in self.hpanels:
             self.hcol[p] = c
             c += nc + 1
+        # the History "Total" row (w_history: in-state, out-of-state, each segment, outside any segment, Total), read by
+        # s_base on Inputs [v0.6.5, O37]
+        self.h_total_row = self.r0h + n + 1 + 2 + len(self.cfg["segments"]) + 1
         # Response
         self.r0r = 6
         self.rkeys = ["cell_id", "residency", "segment", "score_lo", "scored", "gpa_class", "upper", "n", "e", "a0",
@@ -372,10 +396,10 @@ class Book:
                 cell = a1(r, c, abs_=False)
                 ws.conditional_format(r, c, r, c1, {
                     "type": "formula", "format": self.f["clamp_lo"],
-                    "criteria": f'=(in_shock_source="illustrative")*ISNUMBER({cell})*({cell}<0.05)'})
+                    "criteria": f'={XL_SHOCK_ON}*ISNUMBER({cell})*({cell}<0.05)'})
                 ws.conditional_format(r, c, r, c1, {
                     "type": "formula", "format": self.f["clamp_hi"],
-                    "criteria": f'=(in_shock_source="illustrative")*ISNUMBER({cell})*({cell}>0.95)'})
+                    "criteria": f'={XL_SHOCK_ON}*ISNUMBER({cell})*({cell}>0.95)'})
         for name, ws in self.ws.items():
             ws.protect("", {"format_columns": True, "format_rows": True})
             ws.set_landscape()
@@ -480,31 +504,32 @@ class Book:
         tbc = [cfg["tuition_by_cohort"][y] for y in self.cohorts]
         many("tuition_by_cohort", "IN-008", tbc, "in_usd")
         one("tuition_base", "IN-009", cfg["tuition_base"], "usd",
-            "formula: tuition_by_cohort at base_cycle",
+            "formula: published tuition in the base year",
             formula=f"INDEX(in_tuition_by_cohort,MATCH(in_base_cycle,in_history,0))")
         yrs = self.tyears
         many("tuition_increase_years", "IN-010", yrs, "in_int", "build-time")
         many("tuition_increase_pct", "IN-010",
              [cfg["tuition_increase_by_year"].get(y) for y in yrs], "in_pp",
-             "live (Baseline's tuition_increase_pct reads it, unless tuition_by_year_usd is set for the year)")
+             "live (Baseline's tuition increase reads it, unless a planned dollar tuition is given for the year)")
         usd = cfg.get("tuition_by_year_usd") or {}
         many("tuition_by_year_usd", "IN-011", [usd.get(y) for y in yrs], "in_usd",
-             "live [v0.6.3, BM-2]: the implied increase is 100 x (tuition_by_year_usd / tuition_base - 1), unrounded")
+             "live [v0.6.3, BM-2]: the implied increase is 100 x (planned tuition / base-year tuition - 1), unrounded")
         one("tuition_rounding_usd", "IN-012", cfg["tuition_rounding_usd"], "in_usd")
         r = self.ir
         self.ir += 1
         lab(r, "INT-021", "in_tuition_implied_pct")
         for i, y in enumerate(yrs):
             self.fx("Inputs", r, VC + i, f"({self.tuition_factor_x(y)}-1)*100", plan_increase_pct(cfg, y), "pp")
-        self.txt("Inputs", r, self.inote, "formula: cumulative from base_cycle; a year with tuition_by_year_usd "
-                                          "resets to that figure", "note")
+        self.txt("Inputs", r, self.inote, "formula: cumulative from the base year; a year with a planned dollar "
+                                          "tuition resets to that figure", "note")
         self.name("in_tuition_implied_pct", "Inputs", r, VC, r, VC + len(yrs) - 1)
         sec("Score and GPA")
         one("score_measure", "IN-013", cfg["score"]["measure"], "in_text", "build-time")
         many("score_bands", "IN-014", cfg["score"]["bands"], "in_int", "build-time")
         one("pool_threshold", "IN-015", cfg["score"]["pool_threshold"], "in_int")
         one("score_floor", "IN-016", cfg["score"]["floor"], "in_int",
-            "live; under trim.protect_segment above_floor the Trim order uses the build's floor (Checks flags a change)")
+            "live; when priority-segment groups at or above the floor are protected, the trimming order uses the floor at "
+            "build (Checks flags a change)")
         many("median_thresholds", "IN-020",
              cfg["score"]["median_thresholds"], "in_int",
              "live in the Ledger and Summary; the Trim order uses the build's first threshold")
@@ -528,10 +553,11 @@ class Book:
             for key, rr in (("pct_q", rq), ("pct_t", rt), ("pct_corr", rc)):
                 self.inp_list[key].append(ref("Inputs", rr, VC + i))
         self.txt("Inputs", rq, self.inote, "build-time (sets the rows and labels; Checks flags a change)", "note")
-        self.txt("Inputs", rt, self.inote, "live; a q = 0.5 target reads its median threshold (italic); Checks lists a t "
-                                           "that is not a band bound. " + labels.GPA_PCT_NOTE, "note")
-        self.txt("Inputs", rc, self.inote, "formula; half the lattice step of the margin (Review_Phase2_2_Plan.md "
-                                           "section 2)", "note")
+        self.txt("Inputs", rt, self.inote, "live; a median target (share 0.5) reads its median score above (italic); "
+                                           "Checks lists a score that is not the lowest score of a band. "
+                 + labels.GPA_PCT_NOTE, "note")
+        self.txt("Inputs", rc, self.inote, "formula; half the step between possible cushion values, so a smooth curve "
+                                           "can stand in for whole-student counts", "note")
         n_p = len(self.ptargets)
         for key, rr in (("pct_q", rq), ("pct_t", rt), ("pct_corr", rc)):
             self.name(f"in_{key}", "Inputs", rr, VC, rr, VC + n_p - 1)
@@ -564,26 +590,31 @@ class Book:
         r = self.ir
         self.ir += 1
         lab(r, "OUT-186", "NEED_LABEL")
-        self.fx("Inputs", r, VC, '"Need aid: $"&TEXT(in_need_total,"#,##0")&" at a class of "&in_need_reference_class'
-                                '&" ($"&TEXT(in_need_rate,"#,##0")&" per enrollee; scales with class)"', need_lbl, "t")
+        pre, rest = labels.NEED_LABEL.split("{total}")
+        mid, rest = rest.split("{ref}")
+        mid2, post = rest.split("{rate}")
+        self.fx("Inputs", r, VC, f'{NAR.xs(pre)}&"$"&TEXT(in_need_total,"#,##0")&{NAR.xs(mid)}&in_need_reference_class'
+                                f'&{NAR.xs(mid2)}&"$"&TEXT(in_need_rate,"#,##0")&{NAR.xs(post)}', need_lbl, "t")
         sec("Targets")
         one("ntr_target", "IN-034", cfg.get("ntr_target"), "in_usd")
         one("ntr_goal_basis", "IN-035", cfg.get("ntr_goal_basis", "entering_y1"),
-            "in_text", "live [v0.6.3, BM-4]: all_jd compares continuing + ntr_y1 with ntr_target")
+            "in_text", "live [v0.6.3, BM-4]: for the whole JD program, continuing-student revenue plus first-year net "
+                       "tuition revenue is compared with the goal")
         self.ws["Inputs"].data_validation(self.ir - 1, VC, self.ir - 1, VC,
                                           {"validate": "list", "source": ["entering_y1", "all_jd"]})
         one("continuing_ntr_usd", "IN-036",
             cfg.get("continuing_ntr_usd"), "in_usd", "live; " + labels.CONTINUING_LABEL)
         one("ntr_target_eff", "INT-020",
             ntr_target_effective(cfg), "usd",
-            "formula: ntr_target under entering_y1; ntr_target - continuing_ntr_usd under all_jd",
+            "formula: the revenue goal, less continuing-student revenue when the goal covers the whole JD program",
             formula='IF(in_ntr_target="","",IF(in_ntr_goal_basis="all_jd",in_ntr_target-in_continuing_ntr_usd,'
                     'in_ntr_target))')
         one("discount_target", "IN-037", cfg.get("discount_target"), "in_pct1",
             "live (Baseline reads it)")
         one("budget_total", "IN-038", cfg.get("budget_total"), "in_usd", "live (Checks)")
         one("budget_basis", "IN-039", cfg["budget_basis"], "in_text",
-            "live (Checks): total_aid compares merit + need + specialty; merit compares merit only (OD-10)")
+            "live (Checks): total aid compares merit, need-based and specialty aid; merit compares merit aid only "
+            "(OD-10)")
         self.ws["Inputs"].data_validation(self.ir - 1, VC, self.ir - 1, VC,
                                           {"validate": "list", "source": ["total_aid", "merit"]})
         mab = cfg.get("merit_actual_by_cohort") or {}
@@ -592,7 +623,19 @@ class Book:
         sec("Risk and response (placeholders until calibrated)")
         rk = cfg["risk"]
         one("common_shock_sd", "IN-041", rk["common_shock_sd"], "in_num",
-            "live; illustrative until calibrated (methodology O37)")
+            "live; the public part of the year-to-year variation (methodology section 6)")
+        # [v0.6.5, O37] s_base from the History totals, then s; both formulas, so they follow edits to History
+        htr = self.h_total_row
+        terms = [f'(1-{ref("History", htr, self.hcol["yield"] + j)})/({ref("History", htr, self.hcol["admits"] + j)}'
+                 f'*{ref("History", htr, self.hcol["yield"] + j)})' for j in range(len(self.cohorts))]
+        one("s_base", "INT-064", self.shock["s_base"], "r4",
+            "formula: from the History totals, the square root of the sum over past classes of (1 - yield) / (admitted "
+            "students x yield), divided by the number of past classes",
+            formula=f"SQRT(({'+'.join(terms)})/{len(terms)}^2)")
+        one("s", "INT-065", self.shock["s"], "r4",
+            "formula: the square root of (public part squared + starting-point part squared); every chance and likely "
+            "range uses it",
+            formula="SQRT(in_common_shock_sd^2+in_s_base^2)")
         one("shock_source", "IN-042", rk["shock_source"], "in_text", "live")
         self.ws["Inputs"].data_validation(self.ir - 1, VC, self.ir - 1, VC,
                                           {"validate": "list", "source": ["illustrative", "public", "client"]})
@@ -643,8 +686,8 @@ class Book:
             "build-time")
         sec("Pool")
         one("pool_ytd_growth", "IN-068", cfg.get("pool_ytd_growth"),
-            "in_pct1", "complete applications at or above score.pool_threshold against the same week of the prior "
-                       "cycle [v0.6.3, BM-6]; " + labels.POOL_YTD_LABEL)
+            "in_pct1", "complete applications at or above the top score group's lowest score, against the same week "
+                       "of the prior cycle [v0.6.3, BM-6]; " + labels.POOL_YTD_LABEL)
         one("pool_ytd_as_of", "IN-069", cfg.get("pool_ytd_as_of"), "in_text",
             "display only")
         sec("Display")
@@ -778,6 +821,7 @@ class Book:
                         (m / d) / T[j] if d > 0 else "", "pct1")
             self.htot[lab] = r
             r += 1
+        assert self.htot["Total"] == self.h_total_row, "History Total row moved: update plan() (s_base reads it)"
         self.txt("History", r, 0, "Tuition (published, first year)", "hl")
         for j in range(nc):
             self.fx("History", r, self.hcol["award"] + j, tbc[j], T[j], "usd")
@@ -1184,7 +1228,7 @@ class Book:
         st = self.lstat
         heads = {"upper": "upper group (1/0)", "floor": "yield floor", "cap": "yield cap", "a0": "a0", "y0": f"y0 {k}",
                  "award_lo": "award low (observed)", "award_hi": "award high (observed)",
-                 "apps_base": "applications (base cycle)"}
+                 "apps_base": DD.label("LG-022")}
         for j, (meas, t) in enumerate(self.targets):
             heads[f"g{j}"] = f"median sign {'GPA' if meas == 'gpa' else 'score'} {t:g}"
         for j, (q, t) in enumerate(self.ptargets):
@@ -1245,16 +1289,16 @@ class Book:
         p_ = run.parents[s.name]
         self.txt(sheet, 2, c0, "Scenario", "hl")
         self.fx(sheet, 2, c0 + 1, ref("Levers", self.vrow_name, self.vblock[s.name]), s.name, "t")
-        self.txt(sheet, 3, c0, "tuition")
+        self.txt(sheet, 3, c0, DD.label("LG-002"))
         LVf = lambda f: self.LV(s.name, f)  # noqa: E731
         tf = (f"ROUND(in_tuition_base*(1+{LVf('tuition_increase_pct')}/100)/in_tuition_rounding_usd,0)"
               f"*in_tuition_rounding_usd")
         if self.repro:
             tf = f'IF(in_mode="Reproduce",{ref("Reproduce", self.prow["tuition"], self.pblock[s.name])},{tf})'
         self.fx(sheet, 3, c0 + 1, tf, lc.tuition, "usd")
-        self.txt(sheet, 4, c0, "increase %")
+        self.txt(sheet, 4, c0, DD.label("LG-003"))
         self.fx(sheet, 4, c0 + 1, LVf("tuition_increase_pct"), s.tuition_increase_pct, "pp")
-        self.txt(sheet, 5, c0, "need rate")
+        self.txt(sheet, 5, c0, DD.label("LG-004"))
         nt = LVf("need_total")
         # R4-07: need.total scales with class (the rate per enrollee); a scenario's need_total departure from need.total
         # is a fixed amount, in live and reproduce modes
@@ -1262,16 +1306,16 @@ class Book:
         if self.repro:
             # spec section 0A item B5: reproduce mode takes the need rate rounded to whole dollars per enrollee
             nrf = f'IF(in_mode="Reproduce",ROUND(in_need_total/in_need_reference_class,0),{nrf})'
-        self.txt(sheet, 5, c0 + 2, "need departure")
+        self.txt(sheet, 5, c0 + 2, DD.label("LG-005"))
         self.fx(sheet, 5, c0 + 3, f'IF({nt}="",0,{nt}-in_need_total)', lc.need_lump, "usd")
         self.fx(sheet, 5, c0 + 1, nrf, lc.need_rate, "usd")
-        self.txt(sheet, 6, c0, "segment")
+        self.txt(sheet, 6, c0, DD.label("LG-006"))
         sg = LVf("segment")
         # blank: the only configured segment; none when no segment or several are configured [v0.6.2, P2-07]
         default = "INDEX(in_seg_names,1)" if len(cfg["segments"]) == 1 else '""'
         self.fx(sheet, 6, c0 + 1, f'IF({sg}="",{default},{sg})', L.active_segment(cfg, s) or "", "t")
         for key, cc in col.items():
-            h = BLOCK_HEAD.get(key)
+            h = DD.label(BLOCK_HEAD[key]) if key in BLOCK_HEAD else None
             if key.startswith("tw"):
                 h = "award at T(p)"
             if key == "admits_pool1":
@@ -1493,7 +1537,7 @@ class Book:
         """Formula for a contract metric (or a supporting figure) for scenario s, case k."""
         d = self.g(k, s)
         A, Y, MU, E, AW = d["admits"], d["yield"], d["mu"], d["enrolled"], d["award"]
-        sd, rho = "in_common_shock_sd", "in_shock_corr"
+        sd, rho = "in_s", "in_shock_corr"                         # [v0.6.5, O37] s = sqrt(s_year^2 + s_base^2)
         M = f"SUM({MU})"
         V = f"(SUMPRODUCT({A},{Y},1-{Y})+{sd}^2*{M}^2)"
         SDV = f"SQRT(MAX({V},1E-300))"
@@ -1511,6 +1555,8 @@ class Book:
         NS = xs(labels.NO_SEGMENT_CELLS)
         if name == "class_mean":
             return M
+        if name == "ntr_change_vs_baseline":                       # [v0.6.5, P5-1] scenario minus Baseline
+            return f"({self.fm('ntr_y1', k, s)})-({self.fm('ntr_y1', k, self.S[0].name)})"
         if name == "class_lo90":
             return f"MAX(0,{M}-1.645*SQRT(MAX({V},0)))"
         if name == "class_hi90":
@@ -1546,7 +1592,7 @@ class Book:
             return f if name == "p_ntr_y1_ge_target" else f'IF(in_ntr_goal_basis="all_jd",{f},"")'
         if name == "jd_ntr":
             return (f'IF(in_ntr_goal_basis="all_jd",in_continuing_ntr_usd+{gross}-{aid},'
-                    f'{xs(labels.NOT_USED_ENTERING)})')
+                    f'{xs(labels.NOT_USED)})')
         if name == "ntr_lo90":
             return f"{SW}-{d['K']}-1.645*SQRT(MAX({VN},0))"
         if name == "ntr_hi90":
@@ -1774,9 +1820,8 @@ class Book:
         RESPONSE_LABEL, and SHOCK_LABEL for sections with probabilities or ranges (shown while the year-to-year
         variation is illustrative; the Summary header row carries the live form)."""
         t = labels.RESPONSE_LABEL + "."
-        if shock:
-            t += (" Chances and likely ranges: " + labels.shock_label(self.cfg["risk"]["common_shock_sd"])
-                  + " (while it is illustrative).")
+        if shock and self.shock_on:
+            t += " Chances and likely ranges: " + self.shock_txt + ("" if self.shock_txt.endswith(".") else ".")
         return t
 
     def s_sec(self, title, note=None):
@@ -1818,13 +1863,11 @@ class Book:
                     "less (more) to aid'. The two kinds are never combined. Definitions and notes on method follow "
                     "the tables.", r=1)
         r = 2
-        sh = labels.shock_label(self.cfg["risk"]["common_shock_sd"]) \
-            if self.cfg["risk"]["shock_source"] == "illustrative" else ""
+        sh = self.shock_txt if self.shock_on else ""
         self.s_txt(r, 0, labels.RESPONSE_LABEL, "hl")
         if not self.dry:                     # Phase 4.2: merged across the scenario columns, so the label is not cut
             self.ws["Summary"].merge_range(r, 2, r, 1 + max(len(self.S), 6), "", self.f["t"])
-        self.s_fx(r, 2, f'IF(in_shock_source="illustrative",{NAR.template_formula(labels.SHOCK_LABEL, {"s": "in_common_shock_sd"})},"")',
-                  sh, "t")
+        self.s_fx(r, 2, self.shock_x(), sh, "t")
         self.sr = 3
 
     # ---- row queue (CP-3): rows are queued with their dictionary id and written sorted by tier and order ----------
@@ -2022,16 +2065,17 @@ class Book:
         self.q_row("OUT-042", lambda s: ('IF(in_ntr_target_eff="","none",in_ntr_target_eff)',
                                          "none" if eff is None else eff), "usd")
         self.q_cref("OUT-043", "p_ntr_y1_ge_target", "prob")
-        # [v0.6.3, BM-4] JD revenue goal; R4-12: labels.NOT_USED_ENTERING under the entering-class basis
+        # [v0.6.3, BM-4] JD revenue goal; R4-12, P5-2: labels.NOT_USED (one line per row) under the entering-class
+        # basis; the PDF render collapses the three rows into one line (sw/lo.py collapse_not_used)
         all_jd = cfg.get("ntr_goal_basis") == "all_jd"
-        NU = xs(labels.NOT_USED_ENTERING)
+        NU = xs(labels.NOT_USED)
         self.q_row("OUT-044", lambda s: (f'IF(in_ntr_goal_basis="all_jd",in_continuing_ntr_usd,{NU})',
-                                         cfg.get("continuing_ntr_usd") if all_jd else labels.NOT_USED_ENTERING),
+                                         cfg.get("continuing_ntr_usd") if all_jd else labels.NOT_USED),
                    "usd")
 
         def jd(s):
             v = self.pv("jd_ntr", "middle", s)
-            return self.fm("jd_ntr", "middle", s), (v if all_jd else labels.NOT_USED_ENTERING)
+            return self.fm("jd_ntr", "middle", s), (v if all_jd else labels.NOT_USED)
         self.q_row("OUT-045", jd, "usd")
 
         def pjd(s):
@@ -2039,17 +2083,14 @@ class Book:
                 return "0", 0
             v = self.pv("p_jd_ntr_ge_goal", "middle", s)
             return (f'IF(in_ntr_goal_basis="all_jd",{self.cref("p_jd_ntr_ge_goal", "middle", s)},{NU})',
-                    v if all_jd else labels.NOT_USED_ENTERING)
+                    v if all_jd else labels.NOT_USED)
         self.q_row("OUT-046", pjd, "prob")
         self.q_cref("OUT-047", "discount_entering_y1", "pct1")
-        base0 = self.S[0].name
-
-        def pot(s):
+        def ntr_change(s):                                              # [v0.6.5, P5-1] scenario minus Baseline
             if self.dry:
                 return "0", 0
-            return (f"{self.cref('ntr_y1', 'middle', base0)}-{self.cref('ntr_y1', 'middle', s)}",
-                    self.vals["price_of_target"][s])
-        self.q_row("OUT-049", pot, "usd")
+            return self.cref("ntr_change_vs_baseline", "middle", s), self.vals["ntr_change_vs_baseline"][s]
+        self.q_row("OUT-049", ntr_change, "usd")
         self.q_row("IN-111", self._lv("discount_target"), "pct1")
 
         def dmargin(s):
@@ -2367,7 +2408,7 @@ class Book:
             kw = self._tkw(ti)
             heads += [self.head("OUT-093", **kw), self.head("OUT-094", **kw)]
             fmts += ["n1", "prob"]
-        sd, rho = "in_common_shock_sd", "in_shock_corr"
+        sd, rho = "in_s", "in_shock_corr"                         # [v0.6.5, O37] s = sqrt(s_year^2 + s_base^2)
 
         def gen(s, gi):
             row = self.vals["strips"][s]["yield_strip"]["yield_strip"][gi]
@@ -2473,7 +2514,7 @@ class Book:
         self.pool_nearest_row = self.sr
         self.marker_cells = [("Summary", self.sr, 2), ("Summary", self.sr, 4)]
         self.sr += 1
-        sd = "in_common_shock_sd"
+        sd = "in_s"                                                  # [v0.6.5, O37]
         cols = K.strip_columns(cfg)["pool_strip"]
         heads = [self.head(x) for x in ("OUT-100", "OUT-101", "OUT-102", "OUT-103", "OUT-104")]
         fmts = ["pct1", "n1", "prob", "usd", "usd"]
@@ -2565,19 +2606,19 @@ class Book:
                 P = lambda part, key: self.pool_parts[(s, part, key)]  # noqa: E731
                 be = self.vals["pool_be"][s]
                 self.s_fx(self.sr, 1, be_x(f"({P('lo', 'M')}-{self.LV(s, 'class_target')})", P("hi", "M")), be[0],
-                          "r3")
+                          "r3r")
                 if self.hold:                                                   # R4-06
                     self.s_hold_cells(self.sr, 2, nb - 1, merge=False)
                 else:
                     for i in range(len(meds)):
                         elo = f"({P('lo', f'Gp_m{i}')}-{P('lo', f'Gm_m{i}')})"
                         ehi = f"({P('hi', f'Gp_m{i}')}-{P('hi', f'Gm_m{i}')})"
-                        self.s_fx(self.sr, 2 + i, be_x(elo, ehi), be[1 + i], "r3")
+                        self.s_fx(self.sr, 2 + i, be_x(elo, ehi), be[1 + i], "r3r")
                     for c, (j, _) in enumerate(pq):
                         q = self.inp_list["pct_q"][j]
                         elo = f"({q}*{P('lo', f'Gp{j}')}-(1-{q})*{P('lo', f'Gm{j}')})"
                         ehi = f"({q}*{P('hi', f'Gp{j}')}-(1-{q})*{P('hi', f'Gm{j}')})"
-                        self.s_fx(self.sr, 2 + len(meds) + c, be_x(elo, ehi), be[1 + len(meds) + c], "r3")
+                        self.s_fx(self.sr, 2 + len(meds) + c, be_x(elo, ehi), be[1 + len(meds) + c], "r3r")
             self.sr += 1
         self.s_name("PS_POOL_BREAKEVEN_M", r0, 1, self.sr - 1, nb)
 
@@ -2620,7 +2661,7 @@ class Book:
         fmts += ["n1"] * len(bands)
         heads += [self.head("OUT-128")]
         fmts += ["tw"]
-        sd, rho = "in_common_shock_sd", "in_shock_corr"
+        sd, rho = "in_s", "in_shock_corr"                         # [v0.6.5, O37] s = sqrt(s_year^2 + s_base^2)
         NS = xs(labels.NO_SEGMENT_CELLS)
         ct_rows = {}
         if not self.dry:
@@ -2749,8 +2790,8 @@ class Book:
                 r["gpa_p"] = self.cref("p_median_t", "middle", s, gi)
             lr = {"shift": self.LV(s, "yield_shift_pts"), "shift_in": self.LV(s, "yield_shift_pts_in"),
                   "shift_out": self.LV(s, "yield_shift_pts_out"), "shift_segment": self.LV(s, "yield_shift_pts_segment"),
-                  "lift": self.LV(s, "segment_pool_lift_pct"), "shock_source": "in_shock_source",
-                  "s": "in_common_shock_sd", "segment_name": self.LH("middle", s, "seg"),
+                  "lift": self.LV(s, "segment_pool_lift_pct"), "shock_on": XL_SHOCK_ON,
+                  "shock": self.shock_x(period=False), "segment_name": self.LH("middle", s, "seg"),
                   "segment_cells": f"SUM({self.LR('middle', s, 'in_seg')})",
                   "share_source": f'IF({self.LH("middle", s, "seg")}="","",INDEX(in_seg_share_source,'
                                   f'MATCH({self.LH("middle", s, "seg")},in_seg_names,0)))',
@@ -2837,13 +2878,14 @@ class Book:
         last = 1 + max(len(self.S), 6)
         if not self.dry:
             self.ws["Summary"].merge_range(self.sr, 1, self.sr, last, "", self.f["mergew"])
-        self.s_fx(self.sr, 1, NAR.template_formula(labels.SHOCK_LABEL, {"s": "in_common_shock_sd"}),
-                  labels.shock_label(self.cfg["risk"]["common_shock_sd"]), "mergew")
+        self.s_fx(self.sr, 1, self.shock_x(), self.shock_txt, "mergew")
         self.sr += 1
         items = [(N[k], getattr(labels, k)) for k in ("RESPONSE_LABEL", "ASSUMPTION_LABEL", "SEGMENT_SHARE_LABEL",
                                                        "PCT_APPROX_LABEL", "BAND_NOT_SCORE_LABEL", "CONTINUING_LABEL",
                                                        "POOL_BREAKEVEN_LABEL")]
-        items += [("Range kind", f"{labels.RANGE_OUTCOME} ({labels.RANGE_OUTCOME_NOTE})"),
+        items += [("Mean", DD.lab("convention_mean")),                     # [v0.6.5, P5-1]
+                  ("Projected", DD.lab("convention_projected")),
+                  ("Range kind", f"{labels.RANGE_OUTCOME} ({labels.RANGE_OUTCOME_NOTE})"),
                   ("Range kind", f"{labels.RANGE_CASES} ({labels.RANGE_CASES_NOTE}); their rows read 'if admitted "
                                  "students respond less to aid' (Low) and 'if admitted students respond more to aid' "
                                  "(High)"),
@@ -2953,6 +2995,7 @@ class Book:
         r0 = self.sr
         fmt = ("prob" if name.startswith("p_") else "pct1" if ("share" in name or "discount" in name)
                else "usd" if name in ("gross_y1", "merit", "need", "specialty", "aid", "ntr_y1", "avg_aid",
+                                      "ntr_change_vs_baseline",
                                       "incentive_cost", "incentive_paid_anyway", "aid_per_additional",
                                       "ntr_per_additional")
                else "r3" if name == "barbell" else "t" if name == "incentive_valid" else "n1")
@@ -3033,11 +3076,16 @@ class Book:
         note = (labels.RESPONSE_LABEL + ". " + DD.lab("case_note") + " Every figure is a formula on the Summary "
                 "sheet, which has the full tables, the definitions and the notes on method; charts are on the Charts "
                 "sheet.")
-        if self.cfg["risk"]["shock_source"] == "illustrative":
-            note += " " + labels.shock_label(self.cfg["risk"]["common_shock_sd"]) + "; " + labels.LEGEND_PROB.format(
+        if self.shock_on:
+            note += " " + self.shock_txt.rstrip(".") + "; " + labels.LEGEND_PROB.format(
                 under=labels.PROB_UNDER, over=labels.PROB_OVER) + "."
+        # [v0.6.5, P5-1, P5-4] one line each: the middle case (and Low and High), then the (mean) and (projected)
+        # conventions
+        extra = [DD.lab("overview_case_line"), DD.lab("convention_mean"), DD.lab("convention_projected")]
+        nlines = math.ceil(len(note) / 170) + sum(math.ceil(len(x) / 170) for x in extra)
+        note = "\n".join([note] + extra)
         ws.merge_range(1, 0, 1, last, note, self.f["notew"])
-        ws.set_row(1, 12 * max(2, math.ceil(len(note) / 170)))
+        ws.set_row(1, 12 * max(2, nlines) + 2)
         hr = 2
         self.txt(sh, hr, 0, "figure", "h")
         self.txt(sh, hr, 1, DD.lab("overview_meaning_head"), "h")
@@ -3077,8 +3125,8 @@ class Book:
                 srow, fmt, held, lab = self.srow[(rid_, inst)]
                 if held:
                     # R4-06: a held figure reads the hold text, one formula on the Summary's merged hold cell
-                    ws.merge_range(r, 2, r, last, "", self.f["hold"])
-                    self.fx(sh, r, 2, ref("Summary", srow, 2), labels.HOLD_POSITION, "hold")
+                    ws.merge_range(r, 2, r, last, "", self.f["hold_ov"])
+                    self.fx(sh, r, 2, ref("Summary", srow, 2), labels.HOLD_POSITION, "hold_ov")
                     self.overview_cells[(rid_, inst, 0)] = (r, 2)
                 else:
                     for j in range(nS):
@@ -3113,8 +3161,8 @@ class Book:
         S = [s.name for s in self.S]
         nS = len(S)
         meas = cfg["score"]["measure"]
-        illus = cfg["risk"]["shock_source"] == "illustrative"
-        shock = labels.shock_label(cfg["risk"]["common_shock_sd"]) if illus else ""
+        illus = self.shock_on                                        # [v0.6.5, O37] label shown (illustrative or public)
+        shock = self.shock_txt.rstrip(".") if illus else ""
         # 15 columns of width 9 (68 px in Excel; LibreOffice draws them about 13% wider and stretches the charts with
         # them, so the print scale below leaves room for that)
         for c in range(0, 15):
@@ -3122,12 +3170,12 @@ class Book:
         self.txt(sh, 0, 0, DD.lab("charts_title"), "title")
         top_note = self._chart_note(labels.RESPONSE_LABEL, DD.lab("case_note"), shock)
         ws.merge_range(1, 0, 1, 14, top_note, self.f["notew"])
-        ws.set_row(1, 24)
+        ws.set_row(1, 11 * max(2, math.ceil(len(top_note) / 185)) + 4)       # [v0.6.5] the note is never cut
         # ---- chart data (below the print area) ------------------------------------------------------------------
         # page 1: class and revenue side by side, the chances full width; page 2: applications (and its companion),
         # yield and tuition; page 3: class size and merit. A normal chart is 13 rows tall, the chances chart 16;
         # each note takes the three rows under its chart
-        N_H, W_H = 17, 20
+        N_H, W_H = 17, 23                    # [v0.6.5, P5-2] the chances chart is 19 rows tall (thicker bars)
         P1, P2, P3 = 3, 3 + N_H + W_H, 3 + N_H + W_H + 2 * N_H
         r_end = P3 + N_H
         r_data = r_end + 2
@@ -3240,13 +3288,15 @@ class Book:
         wb = CH.Recorder()                      # recorded, then drawn here and (from the sidecar) in the PDF render
         # chart number (spec order, chart 4 then its companion) -> (row, column, width, height in pixels)
         W1, W2 = 462, 940
-        pos = {0: (P1, 0, W1, 260), 1: (P1, 7, W1, 260), 2: (P1 + N_H, 0, W2, 320),
+        pos = {0: (P1, 0, W1, 260), 1: (P1, 7, W1, 260), 2: (P1 + N_H, 0, W2, 380),
                3: (P2, 0, W1, 260), 4: (P2, 7, W1, 260), 6: (P2 + N_H, 7, W1, 260), 7: (P2 + N_H, 0, W1, 260),
                5: (P3, 0, W1, 260), 8: (P3, 7, W1, 260)}
         self.chart_meta = []
         clamp = '[<0.05]"under 5%";[>0.95]"over 95%";0%' if illus else "0%"
         tfont = {"name": "Arial", "size": 11, "bold": True}
         afont = {"name": "Arial", "size": 8}
+
+        note_h = {}
 
         def place(k, chart, title_rid, note, refs, legend=True):
             row, col, w, h = pos[k]
@@ -3257,6 +3307,11 @@ class Book:
             wb.insert(row, col, chart, {"x_offset": 6, "y_offset": 2, "object_position": 1})
             nr = (h + 19) // 20
             ws.merge_range(row + nr, col, row + nr + 2, col + (13 if w > 600 else 6), note, self.f["notew"])
+            # [v0.6.5] the note's three rows grow to hold it (about 90 characters a line under a half-width chart, 185
+            # under a full-width one, 11 points a line); side-by-side charts share the rows, so the taller note sets them
+            need = 11 * math.ceil(len(note) / (185 if w > 600 else 90)) + 4
+            for rr in range(row + nr, row + nr + 3):
+                note_h[rr] = max(note_h.get(rr, 15), need / 3)
             self.chart_meta.append({"title": DD.label(title_rid), "note": note, "refs": refs, "pos": (row, col)})
 
         Q = lambda r0_, c0_, r1_, c1_, s_=sh: rng(s_, r0_, c0_, r1_, c1_)  # noqa: E731
@@ -3275,8 +3330,9 @@ class Book:
         ln = wb.add_chart({"type": "line"})
         lab_last = {"series_name": True, "position": "above", "font": afont,
                     "custom": [{"delete": True}] * (nS - 1) + [None]}
-        lab_first = {"series_name": True, "position": "below", "font": afont,
-                     "custom": [None] + [{"delete": True}] * (nS - 1)}
+        # [v0.6.5, P5-2] the target's label sits right of the last scenario's dash, clear of the bars
+        lab_target = {"series_name": True, "position": "right", "font": afont,
+                      "custom": [{"delete": True}] * (nS - 1) + [None]}
         # the cap as a line across the scenarios, labelled above its last point; each scenario's target as a short
         # dash on its bar, labelled below the first
         ln.add_series({"name": short(DD.label("IN-099")), "categories": cats, "values": sumrow("IN-099"),
@@ -3285,7 +3341,7 @@ class Book:
         ln.add_series({"name": short(DD.label("IN-098")), "categories": cats, "values": sumrow("IN-098"),
                        "line": {"none": True},
                        "marker": {"type": "dash", "size": 14, "fill": {"color": self.REF_LINE},
-                                  "border": {"color": self.REF_LINE}}, "data_labels": lab_first})
+                                  "border": {"color": self.REF_LINE}}, "data_labels": lab_target})
         ch.combine(ln)
         ch.set_y_axis({"min": 0, "num_format": "#,##0", "num_font": afont, "major_gridlines": {"visible": True,
                        "line": {"color": "#D9D9D9"}}})
@@ -3324,7 +3380,8 @@ class Book:
             ch.add_series({"name": S[j], "categories": Q(a0, 0, a1_, 0), "values": v,
                            "fill": {"color": self.scen_color(j)}, "border": {"none": True},
                            "data_labels": {"value": True, "num_format": clamp,
-                                           "font": {"name": "Arial", "size": 7}, "position": "outside_end"}})
+                                           "font": {"name": "Arial", "size": 6.5}, "position": "outside_end"},
+                           "gap": 30})                         # [v0.6.5, P5-2] thick enough that labels do not overlap
             refs3["series"].append(v)
         # XlsxWriter's bar chart: x_axis is the horizontal value axis, y_axis the vertical category axis (outcomes
         # top to bottom in list order, the value axis kept at the foot)
@@ -3334,6 +3391,7 @@ class Book:
         n3 = [labels.RESPONSE_LABEL, shock, case_note]
         if illus:
             n3.append(labels.LEGEND_PROB.format(under=labels.PROB_UNDER, over=labels.PROB_OVER))
+            n3.append(DD.lab("chart_clamp_note"))                     # [v0.6.5, P5-5]
         if seg_goal and cfg["segments"][0]["share_source"] == "assumed":
             n3.append(labels.SEGMENT_SHARE_LABEL)
         if self.hold:
@@ -3389,7 +3447,7 @@ class Book:
         pth = format(cfg["score"]["pool_threshold"], "g")
         pool_note = self._chart_note(labels.RESPONSE_LABEL, shock, case_note, labels.POOL_STRIP_LABEL[0].upper()
                                      + labels.POOL_STRIP_LABEL[1:], f"Horizontal axis: applications at {meas} {pth} "
-                                     "or higher as a multiple of last year", labels.POOL_YTD_LABEL[0].upper()
+                                     "or higher as a multiple of the base year", labels.POOL_YTD_LABEL[0].upper()
                                      + labels.POOL_YTD_LABEL[1:])
         # 4. What if applications grow more or less? and its companion
         def floor10(vals):
@@ -3425,7 +3483,7 @@ class Book:
         # 7. What if more or fewer admits enroll?
         scatter("yield_strip", "class_mean", DD.rid("chart_yield"),
                 self._chart_note(labels.RESPONSE_LABEL, labels.ASSUMPTION_LABEL, case_note,
-                                 "Horizontal axis: change in yield (points), on top of the scenario's own change"),
+                                 "Horizontal axis: change in yield (percentage points), on top of the scenario's own change"),
                 7, "#,##0", "0", cap_x=3, xgrid=yg,
                 y_min=floor10([self.expected[("Summary", rr, 2)] for rr in range(self.strip_pos["yield_strip"][0],
                                                                                  self.strip_pos["yield_strip"][1] + 1)]))
@@ -3442,9 +3500,12 @@ class Book:
                        "major_gridlines": {"visible": True, "line": {"color": "#D9D9D9"}}})
         ch.set_x_axis({"name": f"{meas} band (lower bound)", "name_font": afont, "num_font": afont})
         place(8, ch, DD.rid("chart_merit"), self._chart_note(labels.RESPONSE_LABEL, case_note), refs8)
+        for rr, hh in note_h.items():
+            ws.set_row(rr, round(hh, 1))
         CH.draw(self.wb, ws, wb.inserts)
-        # print: landscape at 78% (at least lo.MIN_SCALE), one page per group of charts
-        self.chart_print = {"rows": r_end, "cols": 15, "breaks": [P2, P3], "scale": 78, "col_width": 9}
+        # print: landscape at 75% (lo.MIN_SCALE or above; v0.6.5: 78% before the taller chances chart), one page per
+        # group of charts
+        self.chart_print = {"rows": r_end, "cols": 15, "breaks": [P2, P3], "scale": 75, "col_width": 9}
         self.chart_inserts = wb.inserts
         ws.print_area(0, 0, self.chart_print["rows"] - 1, self.chart_print["cols"] - 1)
         ws.set_h_pagebreaks(self.chart_print["breaks"])
@@ -3706,27 +3767,27 @@ class Book:
                 E = self.LR(k, s, "enrolled")
                 R = self.LSR(k, "residency")
                 terms.append(f"({self.LT(k, s, 'enrolled')}-SUMPRODUCT(({R}=\"in\")*{E})-SUMPRODUCT(({R}=\"out\")*{E}))^2")
-            row("Ledger: totals row equals the sum of in-state and out-of-state cell rows (enrolled)", CASE_SHEET[k],
+            row(DD.label("CK-020"), CASE_SHEET[k],
                 f'IF({"+".join(terms)}<=0.000001,"OK","totals do not add up")', "OK")
         for k in CASES:
             # Python counts the same cells (with integer admits, rounded admits can exceed fractional applications)
             for lab, cond, msg, pyc in [
-                    ("admits at most applications", lambda s: f"({self.LR(k, s, 'admits')}>{self.LR(k, s, 'apps')}+"
+                    ("CK-021", lambda s: f"({self.LR(k, s, 'admits')}>{self.LR(k, s, 'apps')}+"
                                                               f"0.000000001)", "cells with admits above applications",
                      lambda lc: lc.admits > lc.apps + 1e-9),
-                    ("enrolled at most admits", lambda s: f"({self.LR(k, s, 'enrolled')}>{self.LR(k, s, 'admits')}+"
+                    ("CK-022", lambda s: f"({self.LR(k, s, 'enrolled')}>{self.LR(k, s, 'admits')}+"
                                                           f"0.000000001)", "cells with enrolled above admits",
                      lambda lc: lc.enrolled > lc.admits + 1e-9),
-                    ("award at least zero and at most tuition after the incentive",
+                    ("CK-023",
                      lambda s: f"(({self.LR(k, s, 'award')}<0)+({self.LR(k, s, 'award')}>{self.LH(k, s, 'T')}+"
                                f"0.000001)>0)", "cells with an award outside [0, tuition]",
                      lambda lc: (lc.award < 0) | (lc.award > lc.tuition + 1e-6)),
-                    ("yield between 0 and 1", lambda s: f"(({self.LR(k, s, 'yield')}<0)+({self.LR(k, s, 'yield')}>1)"
+                    ("CK-024", lambda s: f"(({self.LR(k, s, 'yield')}<0)+({self.LR(k, s, 'yield')}>1)"
                                                         f">0)", "cells with a yield outside [0, 1]",
                      lambda lc: (lc.yld < 0) | (lc.yld > 1))]:
                 cnt = "+".join(f"SUMPRODUCT({cond(s)}*1)" for s in S)
                 nbad = int(sum(int(pyc(run.lcs[s][k]).sum()) for s in S))
-                row(f"Ledger: {lab}", CASE_SHEET[k], f'IF({cnt}=0,"OK",({cnt})&" {msg}")',
+                row(DD.label(lab), CASE_SHEET[k], f'IF({cnt}=0,"OK",({cnt})&" {msg}")',
                     "OK" if nbad == 0 else f"{nbad} {msg}")
         # tuition steps
         tb = self.inp_list["tuition_by_cohort"]
@@ -3815,7 +3876,7 @@ class Book:
                 f'{msg}))', h["summary"])
         for k in CASES:
             terms = [f"({self.sref('class_mean', k, s)}-{self.LT(k, s, 'mu')})^2" for s in S]
-            row("Summary expected class equals the Ledger total", CASE_SHEET[k],
+            row(DD.label("CK-033"), CASE_SHEET[k],
                 f'IF({"+".join(terms)}<=0.000001,"OK","Summary and Ledger differ")', "OK")
         RES = self.LSR("middle", "residency")
         SEGc = self.LSR("middle", "segment")
@@ -3823,7 +3884,7 @@ class Book:
             within = self.names[f"in_seg_within"]
             wref = ref("Inputs", within[1] + i, within[2])
             nref = ref("Inputs", within[1] + i, within[2] - 1)
-            row(f"Segment cells lie within their residency", sg["name"],
+            row(DD.label("CK-034"), sg["name"],
                 f'IF(SUMPRODUCT(({SEGc}={nref})*({RES}<>{wref}))=0,"OK",SUMPRODUCT(({SEGc}={nref})*({RES}<>{wref}))'
                 f'&" segment cells outside their residency")', "OK")
         # empty-segment scope error and unnamed segment [v0.6.2, P2-07]
@@ -3833,7 +3894,8 @@ class Book:
             f = (f'IF(({self.LV(s, "bonus_scope")}="segment")*(SUM({SEG})=0)*(({self.LV(s, "bonus_usd")}>0)+'
                  f'({self.LV(s, "segment_pool_lift_pct")}<>0)+({self.LV(s, "segment_goal")}<>"")>0)=1,'
                  f'{xs(labels.SCOPE_ERROR)},"OK")')
-            row("Bonus scope 'segment' has segment cells when a bonus, lift or goal is set", s, f, "OK")
+            # CK-035, analyst name "Bonus scope 'segment' has segment cells when a bonus, lift or goal is set"
+            row(DD.label("CK-035"), s, f, "OK")
             if nseg > 1:
                 row("Active segment named (several segments configured)", s,
                     f'IF({self.LV(s, "segment")}="",{xs(labels.SEGMENT_UNNAMED)},"OK")', "OK")
@@ -3841,7 +3903,7 @@ class Book:
         rb = lambda b: xs(labels.REBUILD_NEEDED.format(build=b))  # noqa: E731
         if not self.repro:            # the Trim sheet is live mode only
             t0 = cfg["score"]["median_thresholds"][0]
-            row("Trim order: first median threshold equals its value at build", "Inputs",
+            row(DD.label("CK-037"), "Inputs",
                 f'IF({self.inp_list["median_thresholds"][0]}={t0:g},"OK",{rb(f"{t0:g}")})', "OK")
             ps = cfg["trim"]["protect_segment"]
             row("Trim order: trim.protect_segment equals its value at build", "Inputs",
@@ -3856,7 +3918,7 @@ class Book:
                     f'IF(in_score_floor={fl:g},"OK",{rb(f"{fl:g}")})', "OK")
             for s in S:
                 seg = L.active_segment(cfg, run.scen(s)) or ""
-                row("Trim order: active segment equals its value at build", s,
+                row(DD.label("CK-041"), s,
                     f'IF({self.LH("middle", s, "seg")}={xs(seg)},"OK",{rb(seg or "none")})', "OK")
         # [v0.6.3, BM-1] percentile targets: each t a band bound (live); q fixed at build (labels and layout)
         for j, (q, t) in enumerate(self.ptargets):
@@ -3967,7 +4029,9 @@ class Book:
                                   "desktop Excel check)" if self.sentinel else "Python values (the build's results)"),
                 ("timestamp", _dt.datetime.now().astimezone().isoformat(timespec="seconds")),
                 ("response source", self.run.base.source_label + " (placeholder slopes; sw/response.py)"),
-                ("shock source", f"{self.cfg['risk']['shock_source']} (s = {self.cfg['risk']['common_shock_sd']:g})"),
+                ("shock source", f"{self.cfg['risk']['shock_source']} (s_year {self.shock['s_year']:g}, s_base "
+                                 f"{self.shock['s_base']:.4f} from {self.shock['H']} history cohorts, s "
+                                 f"{self.shock['s']:.4f})"),
                 ("mode", MODE_LABEL[self.cfg["mode"]] + (" (reproduce build: loaded values on the Reproduce sheet; "
                                                           + m.get("reproduce_source", "") + ")" if self.repro
                                                           else " (live build)")),
@@ -4013,8 +4077,12 @@ class Book:
                           "it to override). Black: formula (locked). Grey fill: differs from the parent."),
             ("Labels", f"{labels.RESPONSE_LABEL}: every response-dependent output. {labels.ASSUMPTION_LABEL}: any "
                        f"scenario with a non-zero yield shift or application lift. "
-                       f"{labels.SHOCK_LABEL.format(s='risk.common_shock_sd on Inputs')}: beside every "
-                       "probability and range while shock_source is illustrative; probabilities below 5% or above "
+                       "Year-to-year variation: every variance uses s = sqrt(s_year^2 + s_base^2), with s_year "
+                       "(risk.common_shock_sd) from public data and s_base from the History cohorts (both on Inputs). "
+                       "Under shock_source public the label reads 'Year-to-year variation included: ...' with "
+                       "s_year, s_base, the number of past classes and the total s; under illustrative, "
+                       "'Year-to-year variation assumed (s = the total), not yet calibrated'; it sits beside every "
+                       "probability and range, and probabilities below 5% or above "
                        f"95% then show as '{labels.PROB_UNDER}' or '{labels.PROB_OVER}'. "
                        f"{labels.SEGMENT_SHARE_LABEL}: every segment figure while share_source is assumed."),
             ("Range kinds", f"'{labels.RANGE_OUTCOME}' ({labels.RANGE_OUTCOME_NOTE}); '{labels.RANGE_CASES}' "

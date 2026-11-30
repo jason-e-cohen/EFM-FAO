@@ -14,7 +14,7 @@ from scipy.special import ndtr as Phi
 from scipy.stats import binom
 
 from . import labels
-from .config import ntr_target_effective, pct_lattice_n
+from .config import ConfigError, ntr_target_effective, pct_lattice_n
 
 Z90 = 1.645
 
@@ -70,13 +70,43 @@ def segment_normal(M, V, goal):
 # ---------------------------------------------------------------------------------------------------------------
 # Ledger-facing functions (interface contract names)
 
+def shock_parts(cfg, cells):
+    """[v0.6.5, O37] Two-part year-to-year variation. s_year = risk.common_shock_sd (public); s_base from the History
+    cohorts, s_base^2 = (1 / H^2) x sum_h (1 - y_h) / (A_h x y_h), with A_h the cohort's admits and y_h its class
+    yield (enrolled / admits), all cells; s = sqrt(s_year^2 + s_base^2) is the s of every variance."""
+    s_year = float(cfg["risk"]["common_shock_sd"])
+    A = np.asarray(cells.admits, float).sum(axis=0)
+    E = np.asarray(cells.enrolled, float).sum(axis=0)
+    H = len(cells.cohorts)
+    if H == 0 or (A <= 0).any() or (E <= 0).any():
+        raise ConfigError("s_base needs admits and enrolled above zero in every history cohort")
+    y = E / A
+    s_base = math.sqrt(float(((1 - y) / (A * y)).sum()) / (H * H))
+    return {"s_year": s_year, "s_base": s_base, "s": math.sqrt(s_year * s_year + s_base * s_base), "H": H}
+
+
+def total_s(cfg, cells):
+    """s = sqrt(s_year^2 + s_base^2) [v0.6.5, O37]."""
+    return shock_parts(cfg, cells)["s"]
+
+
+def shock_text(cfg, cells):
+    """SHOCK_LABEL for the config's shock source ("" under client)."""
+    p = shock_parts(cfg, cells)
+    return labels.shock_label(cfg["risk"]["shock_source"], p["s"], p["s_year"], p["s_base"], p["H"])
+
+
+def shock_labels(cfg, cells):
+    """The label as an item of a label list (joined with '; '): without its closing period."""
+    return [shock_text(cfg, cells).rstrip(".")] if labels.shock_on(cfg["risk"]["shock_source"]) else []
+
+
 def _s(lc):
-    return float(lc.cfg["risk"]["common_shock_sd"])
+    return total_s(lc.cfg, lc.cells)
 
 
 def _shock_labels(lc):
-    cfg = lc.cfg
-    return [labels.shock_label(_s(lc))] if cfg["risk"]["shock_source"] == "illustrative" else []
+    return shock_labels(lc.cfg, lc.cells)
 
 
 def class_dist(lc):

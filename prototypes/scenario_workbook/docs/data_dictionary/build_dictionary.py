@@ -78,11 +78,13 @@ CODE_TOKENS = {"q", "t", "m", "f", "p", "N", "M", "T", "rho", "dE", "dSpend", "d
                "Gm", "Vm", "Vp", "Vn"}
 # Review, decision and finding IDs: R4-06, P2-03, P1.1-1, Q-8e, BM-1, OD-14, B3-1, V27-01, R-01, F-4, R3-4; O37; D13
 RID_RE = re.compile(r"\b(?:[A-Z]{1,3}\d*(?:\.\d+)?-\d+[a-z]?|O\d{2}|D\d{1,2})\b")
-NUM_RE = re.compile(r"(?<![A-Za-z0-9_.])\d[\d,]*(?:\.\d+)?(?![A-Za-z0-9])")
+NUM_RE = re.compile(r"(?<![A-Za-z0-9_.])\d(?:[\d,]*\d)?(?:\.\d+)?(?![A-Za-z0-9])")   # a trailing comma is punctuation
 # Numbers a client-safe text may contain: 0 and 1, the public ABA 509 form name, and product rules stated in the spec
 # (90% range, 5% / 95% display bounds, rho 0.5, the 0.25 / 0.75 spread shares, the $1,000 slope unit, the 20 and 30
-# approximation thresholds). Never a client or fixture figure; ordinals such as 25th are not numbers here.
-ALLOWED_NUMBERS = {"0", "1", "5", "20", "30", "90", "95", "0.5", "0.25", "0.75", "1,000", "509"}
+# approximation thresholds), and the public ABA 509 years behind s_year in the year-to-year variation label (fall 2011
+# to 2025; spec 0C), and 1.0 for an application multiple equal to the base year (spec 0C P5-1 labels). Never a client or
+# fixture figure; ordinals such as 25th are not numbers here.
+ALLOWED_NUMBERS = {"0", "1", "1.0", "5", "20", "30", "90", "95", "0.5", "0.25", "0.75", "1,000", "509", "2011", "2025"}
 
 
 def rid_hits(text):

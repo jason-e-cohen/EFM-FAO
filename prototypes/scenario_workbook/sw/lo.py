@@ -320,7 +320,7 @@ def fit_columns(ws, maxc, nrows):
     for c in range(1, maxc + 1):
         key = get_column_letter(c)
         w0 = ws.column_dimensions[key].width or 10
-        need, texts = 0.0, []
+        need, texts, oneline = 0.0, [], 0.0
         for r in range(2, nrows + 1):
             if (r, c) in top or (r, c) in covered:
                 continue
@@ -334,8 +334,9 @@ def fit_columns(ws, maxc, nrows):
                 need = max([need] + [text_pt(x, True, size) for x in t.split()] + [text_pt(t, True, size) / 4.0])
             elif isinstance(cell.value, str):
                 full = text_pt(t, bold, size) + ind
-                if cell.value == labels.HOLD_POSITION:
-                    texts.append(full)                                      # the hold text stays on one line
+                if cell.value in (labels.HOLD_POSITION, labels.CT_NOT_APPLICABLE):
+                    texts.append(full)              # the hold text and the class-table status stay on one line (P5-2)
+                    oneline = max(oneline, full)
                 else:
                     texts.append(min(full, col_pt(w0) if c <= 2 else FIG_TEXT_PT))
                 need = max([need] + [min(text_pt(x, bold, size) + ind, col_pt(w0)) for x in t.split()])
@@ -349,7 +350,10 @@ def fit_columns(ws, maxc, nrows):
         if need == 0:
             continue
         w = width_for_pt(need + PAD_PT + GAP_PT)
-        ws.column_dimensions[key].width = round(min(w0, max(6.0, w)) + 0.05, 1)
+        w = min(w0, max(6.0, w))
+        if oneline:                                 # a one-line text may widen its column past the workbook width
+            w = max(w, width_for_pt(oneline + PAD_PT + GAP_PT))
+        ws.column_dimensions[key].width = round(w + 0.05, 1)
 
 
 def settle_gaps(ws, maxc, nrows):
@@ -459,13 +463,36 @@ def page_setup(ws, maxc, header_row):
     return MIN_SCALE, max(1, math.ceil(rest / per_page))
 
 
-def fit_heading_to_ab(ws, header_row):
-    """Phase 4.2: in a section printed across pages, the title (row 1) and the notes above the header row are merged
-    within A:B and wrapped, so the continued pages, which repeat only columns A and B, show them whole."""
+def page_title(t, cap=100):
+    """[v0.6.5, P5-2] A section title for the page header: whole when it is short; otherwise the question it opens with
+    (up to its '?'), or its first words, so a long title is never cut mid-phrase."""
+    t = t.strip()
+    if len(t) <= cap:
+        return t
+    q = t.find("?")
+    if 0 < q < cap:
+        return t[:q + 1]
+    cut = t[:cap].rsplit(" ", 1)[0]
+    return cut.rstrip(",;:") + " ..."
+
+
+def fit_heading_to_ab(ws, header_row, maxc=None):
+    """A section printed across pages repeats columns A and B on every page. [v0.6.5, P5-2] Columns A:B carry only the
+    title's opening question (page_title), wrapped, so a continued page shows a short title rather than the title and
+    notes squeezed into two columns; the rest of the title and the notes above the header row sit to the right, merged
+    from column C across the first page's columns, so the first page shows them whole on a few lines."""
     from copy import copy
+    from openpyxl.utils import get_column_letter
     last = (header_row or 2) - 1
-    cap = col_pt(ws.column_dimensions["A"].width or 10) + col_pt(ws.column_dimensions["B"].width or 10)
-    cap -= PAD_PT + GAP_PT
+    wcol = lambda c: col_pt(ws.column_dimensions[get_column_letter(c)].width or 10)  # noqa: E731
+    ab = wcol(1) + wcol(2) - PAD_PT - GAP_PT
+    # the first page's columns: A and B, then as many as fit at MIN_SCALE, with room to spare (LibreOffice draws columns
+    # somewhat wider than these widths, so a merge sized to the full page can run past its edge)
+    room, c1 = 0.85 * PAGE_WIDTH_PT / MIN_SCALE - wcol(1) - wcol(2), 2
+    while c1 < (maxc or ws.max_column) and room - wcol(c1 + 1) >= 0:
+        room -= wcol(c1 + 1)
+        c1 += 1
+    right = sum(wcol(c) for c in range(3, c1 + 1)) - PAD_PT - GAP_PT
     for m in list(ws.merged_cells.ranges):
         if m.min_row <= last and m.min_col == 1:
             ws.unmerge_cells(str(m))
@@ -475,12 +502,72 @@ def fit_heading_to_ab(ws, header_row):
             continue
         if any(ws.cell(r, c).value not in (None, "") for c in range(2, 4)):
             continue                                       # a labelled row with figures (pool growth to date)
-        ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=2)
+        bold, size, _ = font_of(cell)
+        text = cell.value
+        if r == 1:
+            head = page_title(text, cap=45)
+            rest = text[len(head):].strip() if text.startswith(head) else ""
+            cell.value = head
+            ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=2)
+            al = copy(cell.alignment)
+            al.wrap_text, al.vertical = True, "top"
+            cell.alignment = al
+            lines = lines_pt(head, ab, bold, size)
+            if rest and c1 >= 3:
+                rc = ws.cell(1, 3, rest)
+                rc.font, rc.alignment = copy(cell.font), copy(al)
+                ws.merge_cells(start_row=1, start_column=3, end_row=1, end_column=c1)
+                lines = max(lines, lines_pt(rest, right, bold, size))
+            ws.row_dimensions[1].height = LINE_PT * size / 9.0 * lines + 2
+            continue
+        if c1 < 3:
+            continue
+        cell.value = None
+        rc = ws.cell(r, 3, text)
+        rc.font, rc.fill = copy(cell.font), copy(cell.fill)
         al = copy(cell.alignment)
         al.wrap_text, al.vertical = True, "top"
-        cell.alignment = al
-        bold, size, _ = font_of(cell)
-        ws.row_dimensions[r].height = LINE_PT * size / 9.0 * lines_pt(cell.value, cap, bold, size)
+        rc.alignment = al
+        ws.merge_cells(start_row=r, start_column=3, end_row=r, end_column=c1)
+        ws.row_dimensions[r].height = LINE_PT * size / 9.0 * lines_pt(text, right, bold, size) + 2
+
+
+def collapse_not_used(ws, maxc, nrows):
+    """[v0.6.5, P5-2] Under the entering-class goal the three whole-JD-program rows read labels.NOT_USED in every figure
+    column. Shown as one short line: the first row takes the label of the dictionary row jd_rows_collapsed and
+    labels.NOT_USED_ENTERING, merged across the figure columns; the other rows are deleted. Returns the rows removed."""
+    from . import dictionary as DD
+    from . import labels
+    removed = 0
+    r = 2
+    while r <= nrows - removed:
+        def all_nu(rr):
+            vals = [ws.cell(rr, c).value for c in range(3, maxc + 1)]
+            vals = [v for v in vals if v not in (None, "")]
+            return bool(vals) and all(v == labels.NOT_USED for v in vals)
+        if not all_nu(r):
+            r += 1
+            continue
+        k = r
+        while k + 1 <= nrows - removed and all_nu(k + 1):
+            k += 1
+        ws.cell(r, 1).value = DD.lab("jd_rows_collapsed")
+        for c in range(3, maxc + 1):
+            ws.cell(r, c).value = None
+        ws.cell(r, 3).value = labels.NOT_USED_ENTERING
+        ws.merge_cells(start_row=r, start_column=3, end_row=r, end_column=maxc)
+        if k > r:
+            n = k - r
+            below = [m for m in ws.merged_cells.ranges if m.min_row > k]
+            for m in below:
+                ws.merged_cells.remove(m)
+            ws.delete_rows(r + 1, n)                      # moves values and styles, not merged ranges
+            for m in below:
+                m.shift(row_shift=-n)
+                ws.merged_cells.add(m)
+            removed += n
+        r += 1
+    return removed
 
 
 def pad_after_numbers(ws, maxc, nrows):
@@ -532,7 +619,7 @@ def _section_copy(src_ws, wb_out, shock_illustrative):
     columns narrowed to their content, overflowing text wrapped with row heights that hold it, the header row and (for
     wide sections) columns A:B repeated on every page, printed landscape at MIN_SCALE or larger (R4-01, R4-02). The
     sections titled with SKIP_PREFIX are left out. Probability cells (format 0%) show 'under 5%' and 'over 95%'
-    while the shock is illustrative (the workbook does this with conditional formats, which a values-only copy cannot
+    while the shock label shows (illustrative or public; the workbook does this with conditional formats, which a values-only copy cannot
     carry). Phase 4.2: the title's grey fill runs across the section; adjacent held columns (every table row reads
     labels.HOLD_POSITION) collapse into one column headed labels.HELD_COLUMNS, so a held strip prints no wider than
     the unheld one. Returns [(sheet name, section title, scale, pages across)]."""
@@ -604,6 +691,7 @@ def _section_copy(src_ws, wb_out, shock_illustrative):
             nd = ws.column_dimensions[key]
             nd.width, nd.min, nd.max = dim.width, dim.min, dim.max
         nrows = r1 - r0 + 1
+        nrows -= collapse_not_used(ws, maxc, nrows)            # [v0.6.5, P5-2]
         _split_column_dims(ws, maxc, src_ws, cmap, first)
         pad_after_numbers(ws, maxc, nrows)
         merge_held(ws, maxc, nrows)
@@ -614,13 +702,13 @@ def _section_copy(src_ws, wb_out, shock_illustrative):
         ws.print_area = f"A1:{ws.cell(1, maxc).column_letter}{nrows}"
         scale, across = page_setup(ws, maxc, header_row)
         if across > 1:
-            fit_heading_to_ab(ws, header_row)
+            fit_heading_to_ab(ws, header_row, maxc)
         else:
             fit_title(ws, maxc)
         t1 = ws.cell(1, 1)
         for c in range(2, maxc + 1):                       # the title's grey fill across the section
             ws.cell(1, c).fill = copy(t1.fill)
-        ws.oddHeader.center.text = str(title)[:120]
+        ws.oddHeader.center.text = page_title(str(title))
         ws.oddFooter.center.text = "page &P of &N"
         layout.append((ws.title, str(title), scale, across))
     return layout
@@ -811,7 +899,7 @@ def _render_book(path, rc_wb, sections_wb, spec, illustrative):
     ws.set_landscape()
     ws.set_paper(1)
     ws.fit_to_pages(1, 0)
-    ws.repeat_rows(3)
+    ws.repeat_rows(2)                        # [v0.6.5] the column-heading row (row 3), not the first section title
     ws.print_area(0, 0, ov_rows - 1, ov_cols - 1)
     ws.set_footer("&COverview: page &P of &N")
     pr = spec["print"]
@@ -847,7 +935,9 @@ def render_summary_pdf(xlsx, out_dir, profile=None, keep_sections=None, keep_ren
         rc = recalc(xlsx, os.path.join(tmp, "recalc"), profile=prof)
         wb = openpyxl.load_workbook(rc, data_only=True)
         (sh, coord), = list(wb.defined_names["in_shock_source"].destinations)
-        illustrative = wb[sh][coord.replace("$", "")].value == "illustrative"
+        # [v0.6.5, O37] the clamp applies whenever the label shows (illustrative or public)
+        from . import labels as LB
+        illustrative = LB.shock_on(wb[sh][coord.replace("$", "")].value)
         out = openpyxl.Workbook()
         out.remove(out.active)
         _section_copy(wb["Summary"], out, illustrative)

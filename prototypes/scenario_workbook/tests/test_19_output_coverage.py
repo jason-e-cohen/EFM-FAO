@@ -2,7 +2,8 @@
 
 Every interface-contract figure (spec section 15 item 11) gets a value worked out by hand, or an exact identity
 against an independent ledger run, at a point where its formula can fail. Hand values use the six-cell toy grid
-(tests/toy.py), Middle case, slope 1.0 point per $1,000, s = 0.10, tuition 53,000, need 1,000 per enrollee.
+(tests/toy.py), Middle case, slope 1.0 point per $1,000, s = sqrt(0.11^2 + 4/375) = 0.150886 (s^2 = 0.0227667; toy.py
+works s_base by hand) [v0.6.5, O37], tuition 53,000, need 1,000 per enrollee.
 
 Toy Baseline, worked once and reused below (c1 to c6):
   awards     53,000 (c1 is flagged full tuition, follows T), 10,000, 30,000, 20,000, 45,000, 0
@@ -24,10 +25,10 @@ from scipy.stats import norm
 
 from sw import CASES, cells as C, config, labels, ledger as L, response, risk, strip, trim
 from sw.config import ConfigError
-from toy import toy_cells, toy_cfg, toy_override
+from toy import TOY_S, toy_cells, toy_cfg, toy_override
 
 Z = 1.645
-S = 0.10
+S = TOY_S                                    # [v0.6.5, O37] total s on the toy history (toy.py)
 
 
 def _setup(segment_mode="one", **cfg_over):
@@ -59,12 +60,12 @@ def _i(cells, *ids):
 def test_class_range_and_probabilities():
     cfg, cells, base = _setup()
     lc = L.evaluate(cells, cfg, L.baseline(cells, cfg), base, "middle")
-    V = 21.767 + S ** 2 * 30.6 ** 2                     # 31.1306
+    V = 21.767 + S ** 2 * 30.6 ** 2                     # 43.0848
     sd = math.sqrt(V)
     d = risk.class_dist(lc)
     assert d["class_mean"] == pytest.approx(30.6, abs=1e-12)
-    assert d["class_lo90"] == pytest.approx(30.6 - Z * sd, abs=1e-9)          # 21.4218
-    assert d["class_hi90"] == pytest.approx(30.6 + Z * sd, abs=1e-9)          # 39.7782
+    assert d["class_lo90"] == pytest.approx(30.6 - Z * sd, abs=1e-9)          # 19.8024
+    assert d["class_hi90"] == pytest.approx(30.6 + Z * sd, abs=1e-9)          # 41.3976
     p = risk.class_probs(lc)                                                   # cap 40, target 40, band 3
     assert p["p_class_over_cap"] == pytest.approx(1 - norm.cdf((40.5 - 30.6) / sd), abs=1e-12)
     assert p["p_class_in_band"] == pytest.approx(norm.cdf((43.5 - 30.6) / sd) - norm.cdf((36.5 - 30.6) / sd),
@@ -86,8 +87,8 @@ def test_class_lo90_clipped_at_zero():
 def test_ntr_range_and_probability():
     cfg, cells, base = _setup()
     lc = L.evaluate(cells, cfg, L.baseline(cells, cfg), base, "middle")
-    Vn = 22_625_942_000 + S ** 2 * 897_400 ** 2          # 30,679,209,600
-    sd = math.sqrt(Vn)                                  # 175,154.8
+    Vn = 22_625_942_000 + S ** 2 * 897_400 ** 2          # 40,960,547,903
+    sd = math.sqrt(Vn)                                  # 202,387.1
     n = risk.ntr(lc, 1_000_000)
     assert n["ntr_mean"] == pytest.approx(897_400, abs=1e-6)
     assert n["ntr_sd"] == pytest.approx(sd, rel=1e-12)
@@ -107,11 +108,11 @@ def test_median_rho05_on_a_rho_one_config():
     lc = L.evaluate(cells, cfg, L.baseline(cells, cfg), base, "middle")
     md = risk.median(lc, "score", 166)
     gp, gm = 9.6, 19.5
-    v1 = 20.717 + S ** 2 * (gp - gm) ** 2                                       # 21.6971
-    v05 = 20.717 + S ** 2 * (gp ** 2 + gm ** 2 - 2 * 0.5 * gp * gm)            # 23.5691
+    v1 = 20.717 + S ** 2 * (gp - gm) ** 2                                       # 22.9484
+    v05 = 20.717 + S ** 2 * (gp ** 2 + gm ** 2 - 2 * 0.5 * gp * gm)            # 27.2103
     assert md["margin_t"] == pytest.approx(-9.9, abs=1e-12)
-    assert md["p_median_t"] == pytest.approx(1 - norm.cdf((-0.5 + 9.9) / math.sqrt(v1)), abs=1e-12)     # 0.0218
-    assert md["p_median_t_rho05"] == pytest.approx(1 - norm.cdf((-0.5 + 9.9) / math.sqrt(v05)), abs=1e-12)  # 0.0264
+    assert md["p_median_t"] == pytest.approx(1 - norm.cdf((-0.5 + 9.9) / math.sqrt(v1)), abs=1e-12)     # 0.0249
+    assert md["p_median_t_rho05"] == pytest.approx(1 - norm.cdf((-0.5 + 9.9) / math.sqrt(v05)), abs=1e-12)  # 0.0358
     # with rho 0.5 configured, the main probability uses it
     cfg5, cells5, base5 = _setup(risk=_risk(shock_corr_above_below=0.5))
     md5 = risk.median(L.evaluate(cells5, cfg5, L.baseline(cells5, cfg5), base5, "middle"), "score", 166)
@@ -122,26 +123,26 @@ def test_median_rho05_on_a_rho_one_config():
 # Segment block: segment_enrolled, segment V_S, segment_lo90, segment_hi90, segment_share, p_segment_goal (normal form)
 
 def test_segment_block_one_cell():
-    """Segment = c5: M_S = 2, V_S = 1.8 + 0.01 x 4 = 1.84; the lower end clips at zero."""
+    """Segment = c5: M_S = 2, V_S = 1.8 + s^2 x 4 = 1.8 + 0.0910667 = 1.8910667; the lower end clips at zero."""
     cfg, cells, base = _setup()
     blk = L.segment(L.evaluate(cells, cfg, L.baseline(cells, cfg), base, "middle"))
     assert blk["segment_apps"] == 25.0 and blk["segment_admits"] == 20.0
     assert blk["segment_enrolled"] == pytest.approx(2.0, abs=1e-12)
-    assert blk["segment_v"] == pytest.approx(1.84, abs=1e-12)
+    assert blk["segment_v"] == pytest.approx(1.8 + 4 * S ** 2, abs=1e-12)                    # 1.8910667
     assert blk["segment_lo90"] == 0.0
-    assert blk["segment_hi90"] == pytest.approx(2 + Z * math.sqrt(1.84), abs=1e-12)          # 4.2314
+    assert blk["segment_hi90"] == pytest.approx(2 + Z * math.sqrt(1.8 + 4 * S ** 2), abs=1e-12)    # 4.2621
     assert blk["segment_share"] == pytest.approx(2 / 30.6, abs=1e-12)
     assert blk["segment_merit"] == pytest.approx(90_000, abs=1e-6)
 
 
 def test_segment_block_all_out():
-    """Segment = c3, c4, c5: M_S = 3 + 7.5 + 2 = 12.5; V_S = 2.55 + 5.625 + 1.8 + 0.01 x 156.25 = 11.5375."""
+    """Segment = c3, c4, c5: M_S = 3 + 7.5 + 2 = 12.5; V_S = 2.55 + 5.625 + 1.8 + s^2 x 156.25 = 13.5322917."""
     cfg, cells, base = _setup(segment_mode="all_out")
     s = L.derive(L.baseline(cells, cfg), "g", cfg, cells, segment_goal=9.2)
     blk = L.segment(L.evaluate(cells, cfg, s, base, "middle"))
-    sd = math.sqrt(11.5375)
-    assert blk["segment_v"] == pytest.approx(11.5375, abs=1e-12)
-    assert blk["segment_lo90"] == pytest.approx(12.5 - Z * sd, abs=1e-12)                    # 6.9124
+    sd = math.sqrt(9.975 + 156.25 * S ** 2)
+    assert blk["segment_v"] == pytest.approx(13.5322917, abs=1e-7)
+    assert blk["segment_lo90"] == pytest.approx(12.5 - Z * sd, abs=1e-12)                    # 6.4486
     assert blk["segment_hi90"] == pytest.approx(12.5 + Z * sd, abs=1e-12)
     assert blk["segment_goal"] == 10                                                          # rounded up
     assert blk["p_segment_goal_normal"] == pytest.approx(1 - norm.cdf((10 - 0.5 - 12.5) / sd), abs=1e-12)
@@ -155,7 +156,7 @@ def test_segment_approximate_flag_at_30(lift, M_S, flagged):
     blk = L.segment(L.evaluate(cells, cfg, s, base, "middle"))
     assert blk["segment_enrolled"] == pytest.approx(M_S, abs=1e-9)
     assert blk["approximate"] == (labels.SEGMENT_APPROX if flagged else "")
-    assert labels.SEGMENT_APPROX == "approximate (fewer than 30 expected)"
+    assert labels.SEGMENT_APPROX == "approximate (fewer than 30 students expected)"
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -200,7 +201,7 @@ def test_incentive_block_added_bonus():
     assert blk["aid_per_additional"] == pytest.approx(375_800 / 6.6, abs=1e-6)               # 56,939
     assert blk["ntr_per_additional"] == pytest.approx(-32_600 / 6.6, abs=1e-6)                # -4,939
     assert blk["incentive_valid"] == labels.INCENTIVE_VALID
-    assert L.price_of_target(lp, ls) == pytest.approx(32_600, abs=1e-6)
+    assert L.ntr_change_vs_baseline(lp, ls) == pytest.approx(-32_600, abs=1e-6)      # [v0.6.5, P5-1] s minus Baseline
     assert L.bonus_implied_by_pool(100_000, lp, ls.scenario) == pytest.approx(100_000 / 12.5, abs=1e-9)
 
 

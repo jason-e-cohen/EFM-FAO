@@ -39,8 +39,8 @@ def test_segment_lift(toy):
     lz = L.evaluate(cells, cfg, z, base, "middle")
     np.testing.assert_array_equal(lz.apps, lb.apps)
     assert L.money(lz) == L.money(lb)
-    assert labels.ASSUMPTION_LABEL in L.scenario_labels(s, cfg)
-    assert labels.ASSUMPTION_LABEL not in L.scenario_labels(z, cfg)
+    assert labels.ASSUMPTION_LABEL in L.scenario_labels(s, cfg, cells)
+    assert labels.ASSUMPTION_LABEL not in L.scenario_labels(z, cfg, cells)
 
 
 def test_segment_exact_vs_simulation(syn_cfg, worlds, report_dir):
@@ -54,7 +54,7 @@ def test_segment_exact_vs_simulation(syn_cfg, worlds, report_dir):
         lc = L.evaluate(cells, cfg, s, base, "middle")
         m = lc.in_segment
         M = float(lc.mu[m].sum())
-        sd = float(cfg["risk"]["common_shock_sd"])
+        sd = risk.total_s(cfg, cells)                   # [v0.6.5, O37]
         V = float((lc.admits[m] * lc.yld[m] * (1 - lc.yld[m])).sum() + sd ** 2 * M ** 2)
         sim = mc.simulate(lc.admits, lc.yld, sd, {"seg": m.astype(float)}, 200_000, seed=seed)["seg"]
         for goal in (math.ceil(M) - 4, math.ceil(M), math.ceil(M) + 4):

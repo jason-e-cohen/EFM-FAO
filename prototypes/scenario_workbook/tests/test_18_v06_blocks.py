@@ -252,7 +252,8 @@ def test_no_unfilled_template_text(main_wb, edge_wb):
     ws = main_wb["values"]["Summary"]
     shock = [ws.cell(r, 2).value for r in range(1, ws.max_row + 1)
              if ws.cell(r, 1).value == labels.LEGEND_NAMES["SHOCK_LABEL"]]
-    assert shock == [labels.shock_label(main_wb["info"]["run"].cfg["risk"]["common_shock_sd"])]
+    run = main_wb["info"]["run"]
+    assert shock == [risk.shock_text(run.cfg, run.cells)]           # [v0.6.5, O37]
 
 
 def test_number_formats(main_wb):
@@ -291,7 +292,7 @@ def test_new_checks_rows_ok_on_the_built_workbook(main_wb, edge_wb):
         rows = _check_rows(bundle["values"]["Checks"])
         for (chk, scope), v in rows.items():
             if isinstance(chk, str) and (chk.startswith("Trim") or chk == DD.label("CK-044")
-                                         or chk.startswith("Bonus scope")):
+                                         or chk == DD.label("CK-035")):
                 assert v == "OK", (chk, scope, v)
     rows = _check_rows(edge_wb["values"]["Checks"])
     budget = [v for (c, s), v in rows.items() if isinstance(c, str) and c.startswith("Spend against budget_total")]
@@ -329,15 +330,15 @@ def test_checks_flag_rebuild_stale_and_scope_error(main_wb, lo_profile):
     vals = openpyxl.load_workbook(rc, data_only=True)
     rows = _check_rows(vals["Checks"])
     rb = labels.REBUILD_NEEDED
-    assert rows[("Trim order: first median threshold equals its value at build", "Inputs")] == rb.format(build="166")
+    assert rows[(DD.label("CK-037"), "Inputs")] == rb.format(build="166")
     assert rows[("Trim order: trim.protect_segment equals its value at build", "Inputs")] == rb.format(
         build="below_threshold")
-    assert rows[("Trim order: active segment equals its value at build", "Out-of-state incentive")] == rb.format(
+    assert rows[(DD.label("CK-041"), "Out-of-state incentive")] == rb.format(
         build="priority")
-    assert rows[("Trim order: active segment equals its value at build", "Baseline")] == "OK"
+    assert rows[(DD.label("CK-041"), "Baseline")] == "OK"
     assert rows[(DD.label("CK-044"), "Segment incentive")] == labels.EXACT_STALE
     assert rows[(DD.label("CK-044"), "Baseline")] == "OK"
-    chk = "Bonus scope 'segment' has segment cells when a bonus, lift or goal is set"
+    chk = DD.label("CK-035")
     assert rows[(chk, "Out-of-state incentive")] == labels.SCOPE_ERROR
     assert rows[(chk, "Segment incentive")] == "OK"
     led = vals["Ledger_Middle"]

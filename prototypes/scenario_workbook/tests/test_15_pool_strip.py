@@ -11,7 +11,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from sw import ledger as L, response, risk, strip
+from sw import labels, ledger as L, response, risk, strip
 
 
 def _scenario(cells, cfg):
@@ -21,14 +21,14 @@ def _scenario(cells, cfg):
 
 def test_pool_strip_equals_ledger(syn_cfg, worlds):
     cfg = syn_cfg
-    s = cfg["risk"]["common_shock_sd"]
     rho = cfg["risk"]["shock_corr_above_below"]
     for seed in cfg["generator"]["seeds"][:5]:
         cells = worlds[seed]
+        s = risk.total_s(cfg, cells)                    # [v0.6.5, O37]
         base = response.base_yield(cells, cfg)
         sc = _scenario(cells, cfg)
         ps = strip.pool_strip(cells, cfg, sc, base)
-        assert ps["label"] == "yield held constant as the pool changes"
+        assert ps["label"] == labels.POOL_STRIP_LABEL
         for row in ps["pool_strip"]:
             m = row["pool_multiplier"]
             lc = L.evaluate(cells, cfg, replace(sc, pool_multiplier=m), base, "middle")
@@ -77,4 +77,4 @@ def test_tuition_whatif_own_p(syn_cfg, worlds):
     tw = strip.tuition(lc, grid=[sc.tuition_increase_pct])
     assert tw["tuition_whatif"][0]["ntr_y1"] == pytest.approx(L.money(lc)["ntr_y1"], rel=1e-12)
     assert tw["net_tuition_line_fixed"] == lc.tuition - cfg["tuition_base"]
-    assert tw["labels"] == ["Sticker-price demand effect not modeled."]
+    assert tw["labels"] == [labels.STICKER_LABEL]

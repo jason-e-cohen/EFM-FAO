@@ -18,12 +18,12 @@ def test_closed_form_vs_simulation(syn_cfg, worlds, report_dir):
     t4 = cfg["test4"]
     tol = t4["tolerance"]
     draws = t4["draws"]
-    s = cfg["risk"]["common_shock_sd"]
     band = cfg["class"]["band"]
     rows = []
     worst = {}
     for seed, cells in worlds.items():
         base = response.base_yield(cells, cfg)
+        s = risk.total_s(cfg, cells)                    # [v0.6.5, O37] s = sqrt(s_year^2 + s_base^2), per world
         d = synth_cells.scenario_draws(cfg, seed)
         sc = L.derive(L.baseline(cells, cfg), f"t4-{seed}", cfg, cells, bonus_scope=t4["bonus_scope"], **d)
         lc = L.evaluate(cells, cfg, sc, base, "middle")

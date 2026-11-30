@@ -12,6 +12,7 @@ c5    out  priority  170    hi     25    0.80        45,000  0.10
 c6    in   -         unsc.  blank  20    0.25             0  0.30
 """
 import copy
+import math
 import os
 
 import numpy as np
@@ -32,6 +33,15 @@ TOY = [
 ]
 
 
+# Year-to-year variation on the toy history [v0.6.5, O37], by hand: every cohort has admits 20 + 30 + 20 + 30 + 20 + 5 =
+# 125 and enrolled 4 + 6 + 4 + 6 + 4 + 1 = 25 (round(admits x 0.2) per cell), yield 0.2, so each cohort adds
+# (1 - 0.2) / (125 x 0.2) = 0.032 and s_base^2 = 3 x 0.032 / 3^2 = 4/375 (s_base 0.103280). With s_year 0.11,
+# s^2 = 0.0121 + 4/375 = 0.0227667 (s 0.150886).
+TOY_S_YEAR = 0.11
+TOY_S_BASE = math.sqrt(4 / 375)
+TOY_S = math.sqrt(TOY_S_YEAR ** 2 + 4 / 375)
+
+
 def toy_cfg(**over):
     cfg = config.load(os.path.join(ROOT, "config", "synthetic.yaml"))
     raw = {k: v for k, v in cfg.items() if not k.startswith("_")}
@@ -44,6 +54,7 @@ def toy_cfg(**over):
                     "supported_range": [25, 40], "reject_range": [20, 44]}
     raw["integer_admits"] = False
     raw["integer_enrolled"] = False
+    raw["risk"]["common_shock_sd"] = TOY_S_YEAR
     for k, v in over.items():
         raw[k] = v
     return config.validate(raw)

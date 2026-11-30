@@ -66,7 +66,7 @@ def yield_strip(lc, grid=None):
     """Yield what-if strip: shift d (points) on top of the scenario's own shift; floor and cap ignored."""
     cfg = lc.cfg
     scen = lc.scenario
-    s = float(cfg["risk"]["common_shock_sd"])
+    s = risk.total_s(cfg, lc.cells)                 # [v0.6.5, O37] s = sqrt(s_year^2 + s_base^2)
     rho = float(cfg["risk"]["shock_corr_above_below"])
     grid = cfg["risk"]["yield_shift_grid"] if grid is None else grid
     A, y = lc.admits, lc.yld
@@ -100,8 +100,7 @@ def yield_strip(lc, grid=None):
         "breakeven_shift_class": be_class,
         "breakeven_shift_ntr": be_ntr,
         "breakeven_label": labels.LINEAR_APPROX,
-        "labels": [labels.ASSUMPTION_LABEL] + ([labels.shock_label(s)] if cfg["risk"]["shock_source"] == "illustrative"
-                                               else []),
+        "labels": [labels.ASSUMPTION_LABEL] + risk.shock_labels(cfg, lc.cells),
     }
 
 
@@ -114,7 +113,7 @@ def pool_strip(cells, cfg, scen, base, grid=None):
     for each percentile target other than q = 0.5 (row "pct"; the median columns carry q = 0.5). The columns are in
     contract.strip_columns order: class, P(class above cap), NTR, then the median and percentile figures.
     """
-    s = float(cfg["risk"]["common_shock_sd"])
+    s = risk.total_s(cfg, cells)                    # [v0.6.5, O37]
     rho = float(cfg["risk"]["shock_corr_above_below"])
     grid = cfg["risk"]["pool_grid"] if grid is None else grid
     lc1 = L.evaluate(cells, cfg, replace(scen, pool_multiplier=1.0), base, "middle")

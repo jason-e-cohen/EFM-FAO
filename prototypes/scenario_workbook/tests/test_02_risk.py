@@ -160,10 +160,10 @@ def _pct_cases(cfg, worlds, seeds):
 
 def test_percentile_closed_form_vs_exact(syn_cfg, worlds, report_dir):
     cfg = syn_cfg
-    s = cfg["risk"]["common_shock_sd"]
     seeds = cfg["generator"]["seeds"][:6]
     rows = []
     for seed, k, lc in _pct_cases(cfg, worlds, seeds):
+        s = risk.total_s(cfg, lc.cells)                 # [v0.6.5, O37]
         A, y = lc.admits, lc.yld
         for t in sorted(b for b in cfg["score"]["bands"] if b > 0):
             g = risk.median_signs(lc.cells, cfg, "score", t)
@@ -195,9 +195,9 @@ def test_percentile_simulation_vs_exact(syn_cfg, worlds):
     """The simulation (integer weights m and -(n - m), so a tie at zero counts exactly) against the exact
     distribution within 0.005, at rho 1.0 and 0.5, on one world."""
     cfg = syn_cfg
-    s = cfg["risk"]["common_shock_sd"]
     seed = cfg["generator"]["seeds"][0]
     (_, _, lc), = [c for c in _pct_cases(cfg, worlds, [seed]) if c[1] == 0]
+    s = risk.total_s(cfg, lc.cells)                     # [v0.6.5, O37]
     A, y = lc.admits, lc.yld
     for q, t in ((0.10, 154), (0.25, 161), (0.75, 167)):
         g = risk.median_signs(lc.cells, cfg, "score", t)

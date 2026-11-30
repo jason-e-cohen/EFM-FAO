@@ -54,8 +54,8 @@ need:
 ntr_target: 4300000
 
 risk:
-  common_shock_sd: 0.10
-  shock_source: illustrative
+  common_shock_sd: 0.11            # s_year, the public part: ABA 509, fall 2011 to 2025 (O37, Nov 23; spec 0C)
+  shock_source: public             # s = sqrt(s_year^2 + s_base^2); s_base from the history cohorts at build
   shock_corr_above_below: 1.0
   sensitivity_slopes: {low: 0.5, middle: 1.0, high: 1.5}
   yield_floor: {upper: 0.03, lower: 0.03}

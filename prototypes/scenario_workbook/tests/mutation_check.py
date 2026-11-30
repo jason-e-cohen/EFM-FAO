@@ -52,7 +52,9 @@ Mutant sources:
 fixture's pass-criterion tests pass since the Nov 18 decisions). Test 6's fixture tests run when YA_FIXTURE_PATH is
 set (absolute path).
 Exit status: 0 when every survivor is in EQUIVALENT, every mutant applied and every run collected the baseline's test
-count; 1 otherwise. Report JSON: output/mutation/report.json (Python) or report_excel.json (Excel).
+count; 1 otherwise. Report JSON: output/mutation/report.json (Python) or report_excel.json (Excel) for a full run. A
+rerun of chosen mutants (--only) writes report_rerun_<ids>_<time>.json (report_excel_rerun_... in Excel mode) and never
+touches a full run's report [v0.6.5, P5-6].
 """
 import argparse
 import json
@@ -69,7 +71,7 @@ SLOW_LAST = ["test_13_segment_incentive.py", "test_05_shape.py", "test_04_cf_vs_
 EXCEL_TESTS = ["test_03_excel_equals_python.py", "test_06_reproduce.py", "test_07_guardrails.py", "test_08_levers.py",
                "test_10_render.py",
                "test_09_reconciliation.py", "test_18_v06_blocks.py", "test_23_above_floor.py",
-               "test_26_marker_excel.py", "test_27_fix_pass.py", "test_29_charts.py"]
+               "test_26_marker_excel.py", "test_27_fix_pass.py", "test_29_charts.py", "test_30_two_part_s.py"]
 DESELECT = []          # node-id prefixes passed to pytest --deselect (set from the command line)
 
 # (id, source, file, old, new, description). `old` must occur exactly once in the file.
@@ -723,8 +725,8 @@ MUTANTS = [
      "Render: no gap kept before a neighbouring text (colliding headers)"),
     ("N109", "P4.2", "sw/lo.py", "    return [r for r in runs if len(r) >= 2]", "    return []",
      "Render: held strip columns not collapsed (section 7)"),
-    ("N110", "P4.2", "sw/lo.py", "        if across > 1:\n            fit_heading_to_ab(ws, header_row)",
-     "        if False:\n            fit_heading_to_ab(ws, header_row)",
+    ("N110", "P4.2", "sw/lo.py", "        if across > 1:\n            fit_heading_to_ab(ws, header_row, maxc)",
+     "        if False:\n            fit_heading_to_ab(ws, header_row, maxc)",
      "Render: a wide section's title and notes cut on continued pages (section 7)"),
     ("N111", "P4.2", "sw/lo.py",
      "    if text_pt(cell.value, bold, size) <= (cap if is_title(cell) else ab):\n        return\n    ws.merge_cells(",
@@ -736,7 +738,8 @@ MUTANTS = [
      "        if True:\n            continue", "Render: text after a number not padded (section 7)"),
     ("N114", "P4.2", "sw/lo.py", '            if x == float(cond[2:cond.index("]")]):', "            if False:",
      "Render: the lowest band's format read as a number"),
-    ("N115", "P4.2", "sw/lo.py", "                if cell.value == labels.HOLD_POSITION:", "                if False:",
+    ("N115", "P4.2", "sw/lo.py", "                if cell.value in (labels.HOLD_POSITION, labels.CT_NOT_APPLICABLE):",
+     "                if False:",
      "Render: the collapsed hold column wraps (held strip taller)"),
     ("N116", "P4.2", "sw/lo.py", "    w = _AFM[bool(bold)]", "    w = _AFM[False]",
      "Render: bold text measured as regular"),
@@ -757,6 +760,46 @@ MUTANTS = [
      "        write(lab)", "Definitions leave out the section rows (CP-3)"),
     ("N123", "P5", "sw/dictionary.py", "    return float(v) if v else 1e9", "    return 0.0",
      "Dictionary order ignored (rows in queue order)"),
+    # P5.1 (spec 0C): two-part s, the cleanup items and the render fixes
+    ("N124", "P5.1", "sw/risk.py",
+     '    return {"s_year": s_year, "s_base": s_base, "s": math.sqrt(s_year * s_year + s_base * s_base), "H": H}',
+     '    return {"s_year": s_year, "s_base": s_base, "s": s_year, "H": H}', "s is s_year alone (O37)"),
+    ("N125", "P5.1", "sw/risk.py", "    s_base = math.sqrt(float(((1 - y) / (A * y)).sum()) / (H * H))",
+     "    s_base = math.sqrt(float(((1 - y) / (A * y)).sum()) / H)", "s_base divides by H, not H squared (O37)"),
+    ("N126", "P5.1", "sw/risk.py", "    s_base = math.sqrt(float(((1 - y) / (A * y)).sum()) / (H * H))",
+     "    s_base = math.sqrt(float(((1 - y) / A).sum()) / (H * H))", "s_base drops the yield from the denominator"),
+    ("N127", "P5.1", "sw/risk.py", "def _s(lc):\n    return total_s(lc.cfg, lc.cells)",
+     'def _s(lc):\n    return float(lc.cfg["risk"]["common_shock_sd"])', "Closed forms use s_year, not s (O37)"),
+    ("N128", "P5.1", "sw/strip.py",
+     "    s = risk.total_s(cfg, lc.cells)                 # [v0.6.5, O37] s = sqrt(s_year^2 + s_base^2)",
+     '    s = float(cfg["risk"]["common_shock_sd"])', "Yield strip uses s_year, not s (O37)"),
+    ("N129", "P5.1", "sw/strip.py", "    s = risk.total_s(cfg, cells)                    # [v0.6.5, O37]",
+     '    s = float(cfg["risk"]["common_shock_sd"])', "Pool strip uses s_year, not s (O37)"),
+    ("N130", "P5.1", "sw/ledger.py",
+     "    s = risk.total_s(cfg, lc.cells)                 # [v0.6.5, O37] s = sqrt(s_year^2 + s_base^2)",
+     '    s = float(cfg["risk"]["common_shock_sd"])', "Segment variance uses s_year, not s (O37)"),
+    ("N131", "P5.1", "sw/labels.py", '    if source == "public":\n        return SHOCK_LABEL.format(',
+     '    if False:\n        return SHOCK_LABEL.format(', "Public shock source shows the illustrative label"),
+    ("N132", "P5.1", "sw/labels.py", "    if shock_on(shock_source):\n        if p < 0.05:",
+     '    if shock_source == "illustrative":\n        if p < 0.05:', "Tail display dropped under public (0C)"),
+    ("N133", "P5.1", "sw/narrative.py", '        return POOL_SAME if v == 1 else f"{v:g}{POOL_TIMES}"',
+     '        return f"{v:g}{POOL_TIMES}"', "Narrative reads '1 x last year's' (P5-2)"),
+    ("N134", "P5.1", "sw/lo.py", "        nrows -= collapse_not_used(ws, maxc, nrows)            # [v0.6.5, P5-2]",
+     "        nrows -= 0", "Render: whole-JD-program rows not collapsed (P5-2)"),
+    ("N135", "P5.1", "sw/lo.py", "    if 0 < q < cap:\n        return t[:q + 1]", "    if 0 < q < cap:\n        return t[:cap]",
+     "Render: long page titles cut mid-phrase (P5-2)"),
+    ("N136", "P5.1", "sw/lo.py", "            head = page_title(text, cap=45)", "            head = text",
+     "Render: a wide section's whole title squeezed into A:B (P5-2)"),
+    ("N137", "P5.1", "sw/ledger.py", '    return money(lc)["ntr_y1"] - money(base_lc)["ntr_y1"]',
+     '    return money(base_lc)["ntr_y1"] - money(lc)["ntr_y1"]', "Baseline comparison is Baseline minus scenario (P5-1)"),
+    ("N138", "P5.1", "sw/workbook.py", '        note = "\\n".join([note] + extra)', "        note = note",
+     "Overview leaves out the middle-case and convention lines (P5-1, P5-4)"),
+    ("N139", "P5.1", "sw/workbook.py", '            n3.append(DD.lab("chart_clamp_note"))                     # [v0.6.5, P5-5]',
+     "            pass", "Chance chart's note does not say what is set at build (P5-5)"),
+    ("N140", "P5.1", "sw/lo.py", "        if oneline:                                 # a one-line text may widen its column past the workbook width\n            w = max(w, width_for_pt(oneline + PAD_PT + GAP_PT))",
+     "        if oneline:\n            pass", "Render: the class-table status wraps to three lines (P5-2)"),
+    ("N141", "P5.1", "sw/workbook.py", '            "formula: published tuition in the base year",',
+     '            "formula: tuition_by_cohort at base_cycle",', "Inputs note carries config keys (P5-3)"),
 ]
 
 # Excel-formula mutants [v0.6.2, P2-01] (spec section 11, test 20; run with --excel). Each changes one formula string in
@@ -949,8 +992,8 @@ EXCEL_MUTANTS = [
     ("E83", "P2.2", W, """be_x(f"({P('lo', 'M')}-{self.LV(s, 'class_target')})", P("hi", "M"))""",
      """be_x(f"({P('lo', 'M')}-{self.LV(s, 'class_cap')})", P("hi", "M"))""",
      "Break-even pool multiplier aims at the cap"),
-    ("E84", "P2.2", W, """self.s_fx(self.sr, 2 + len(meds) + c, be_x(elo, ehi), be[1 + len(meds) + c], "r3")""",
-     """self.s_fx(self.sr, 2 + len(meds) + c, be_x(f"(-{elo})", ehi), be[1 + len(meds) + c], "r3")""",
+    ("E84", "P2.2", W, """self.s_fx(self.sr, 2 + len(meds) + c, be_x(elo, ehi), be[1 + len(meds) + c], "r3r")""",
+     """self.s_fx(self.sr, 2 + len(meds) + c, be_x(f"(-{elo})", ehi), be[1 + len(meds) + c], "r3r")""",
      "Break-even percentile multiplier sign"),
     ("E85", "P2.2", W, """f'-(1+in_pool_ytd_growth))<=0.000000001)*1)))')""",
      """f'-(in_pool_ytd_growth))<=0.000000001)*1)))')""",
@@ -1016,7 +1059,7 @@ EXCEL_MUTANTS = [
     ("E113", "P4", W, 'f"IF({m}>0,{tm}/{m},0)"', 'f"IF({m}>0,{tm}/{m},1)"', "Distribution: zero merit gives share 1"),
     ("E114", "P4", W, "self.r0v + hi_i, cm + j)}-{ref('Levers', self.r0v + lo_i,",
      "self.r0v + lo_i, cm + j)}-{ref('Levers', self.r0v + hi_i,", "Distribution: step size sign reversed"),
-    ("E115", "P4", W, "        if shock:\n            t += (", "        if False:\n            t += (",
+    ("E115", "P4", W, "        if shock and self.shock_on:\n            t += ", "        if False:\n            t += ",
      "Summary section notes lose SHOCK_LABEL (test 7)"),
     ("E116", "P4", W, 'Middle case. " + labels.RESPONSE_LABEL + ". "', 'Middle case. "',
      "Trim title loses RESPONSE_LABEL (test 7)"),
@@ -1046,7 +1089,7 @@ EXCEL_MUTANTS = [
      "DIST_TOP_QUARTILE_MERIT_SHARE over the merit-to-top-quartile rows (R4-05)"),
     ("E119", "P4.1", W, "IF({m}>MAX(in_pool_grid),{ABV}", "IF({m}>MIN(in_pool_grid),{ABV}",
      "Break-even: above the grid tested against the grid's minimum (R4-04)"),
-    ("E120", "P4.1", W, "                    f'{xs(labels.NOT_USED_ENTERING)})')", "                    '\"\")')",
+    ("E120", "P4.1", W, "                    f'{xs(labels.NOT_USED)})')", "                    '\"\")')",
      "Projected JD row blank under entering_y1 (R4-12)"),
     ("E121", "P4.1", W, """f'IF((in_ntr_goal_basis="all_jd")*(in_continuing_ntr_usd="")=1,""",
      """f'IF((in_ntr_goal_basis="all_jd")*(in_continuing_ntr_usd="none")=1,""",
@@ -1114,8 +1157,9 @@ EXCEL_MUTANTS = [
      "Overview figure reads the next Summary row (CP-4)"),
     ("E144", "P5", W, """f = f'TEXT({clo},"#,##0")&" to "&TEXT({chi},"#,##0")'""",
      """f = f'TEXT({chi},"#,##0")&" to "&TEXT({clo},"#,##0")'""", "Overview likely range written high to low"),
-    ("E145", "P5", W, 'self.fx(sh, r, 2, ref("Summary", srow, 2), labels.HOLD_POSITION, "hold")',
-     'self.fx(sh, r, 2, ref("Summary", srow, 3), labels.HOLD_POSITION, "hold")',
+    # [v0.6.5] retargeted Nov 30: Phase 5.1 (P5-2) renamed the Overview hold format "hold" to "hold_ov"; same intent
+    ("E145", "P5", W, 'self.fx(sh, r, 2, ref("Summary", srow, 2), labels.HOLD_POSITION, "hold_ov")',
+     'self.fx(sh, r, 2, ref("Summary", srow, 3), labels.HOLD_POSITION, "hold_ov")',
      "Overview held row reads a blank cell of the merged hold text"),
     ("E146", "P5", W, 'ch.add_series({"name": DD.label("OUT-008"), "categories": cats, "values": sumrow("OUT-008"),',
      'ch.add_series({"name": DD.label("OUT-008"), "categories": cats, "values": sumrow("OUT-009"),',
@@ -1145,6 +1189,39 @@ EXCEL_MUTANTS = [
      "Render: Overview probabilities beyond 5% / 95% not clamped"),
     ("E157", "P5", "sw/lo.py", '    CH.draw(wb, ws, spec["inserts"])', "    pass", "Render: the PDF carries no charts"),
     ("E158", "P5", "sw/lo.py", "        ws.hide()", "        pass", "Render: the value sheets print"),
+    # P5.1 (spec 0C)
+    ("E159", "P5.1", W, 'formula="SQRT(in_common_shock_sd^2+in_s_base^2)")', 'formula="SQRT(in_common_shock_sd^2)")',
+     "Excel s leaves out s_base (O37)"),
+    ("E160", "P5.1", W, "/{len(terms)}^2)\")", "/{len(terms)})\")", "Excel s_base divides by H (O37)"),
+    ("E161", "P5.1", W, '''        sd, rho = "in_s", "in_shock_corr"                         # [v0.6.5, O37] s = sqrt(s_year^2 + s_base^2)
+        M = f"SUM({MU})"''', '''        sd, rho = "in_common_shock_sd", "in_shock_corr"
+        M = f"SUM({MU})"''', "Summary and contract variances read s_year (O37)"),
+    ("E162", "P5.1", W, '''        sd = "in_s"                                                  # [v0.6.5, O37]''',
+     '''        sd = "in_common_shock_sd"''', "Pool strip variances read s_year (O37)"),
+    ("E163", "P5.1", W, '''        sd, rho = "in_s", "in_shock_corr"                         # [v0.6.5, O37] s = sqrt(s_year^2 + s_base^2)
+        NS = xs(labels.NO_SEGMENT_CELLS)''', '''        sd, rho = "in_common_shock_sd", "in_shock_corr"
+        NS = xs(labels.NO_SEGMENT_CELLS)''', "Class-size table variances read s_year (O37)"),
+    ("E164", "P5.1", W, '''ref("History", htr, self.hcol["admits"] + j)''', '''ref("History", htr, self.hcol["apps"] + j)''',
+     "Excel s_base reads applications, not admits (O37)"),
+    ("E165", "P5.1", W, '''"H": str(self.shock["H"]),
+            "s": "ROUND(in_s,3)"})''', '''"H": str(self.shock["H"]),
+            "s": "ROUND(in_common_shock_sd,3)"})''', "Excel label's total reads s_year (O37)"),
+    ("E166", "P5.1", W, "XL_SHOCK_ON = '((in_shock_source=\"illustrative\")+(in_shock_source=\"public\")>0)'",
+     "XL_SHOCK_ON = '(in_shock_source=\"illustrative\")'", "Excel clamp and label off under public (0C)"),
+    ("E167", "P5.1", "sw/narrative.py", '''IF(({ss}="illustrative")+({ss}="public")>0,IF({r}<0.05''',
+     '''IF({ss}="illustrative",IF({r}<0.05''', "Excel narrative probabilities not clamped under public (0C)"),
+    ("E168", "P5.1", "sw/narrative.py", "        return f'IF({r}=1,{xs(POOL_SAME)},{r}&{xs(POOL_TIMES)})'",
+     "        return f'{r}&{xs(POOL_TIMES)}'", "Excel narrative reads '1 x last year's' (P5-2)"),
+    ("E169", "P5.1", W, '''            return f"({self.fm('ntr_y1', k, s)})-({self.fm('ntr_y1', k, self.S[0].name)})"''',
+     '''            return f"({self.fm('ntr_y1', k, self.S[0].name)})-({self.fm('ntr_y1', k, s)})"''',
+     "Excel Baseline comparison is Baseline minus scenario (P5-1)"),
+    ("E170", "P5.1", W, '''            return self.cref("ntr_change_vs_baseline", "middle", s), self.vals["ntr_change_vs_baseline"][s]''',
+     '''            return self.cref("ntr_y1", "middle", s), self.vals["ntr_change_vs_baseline"][s]''',
+     "Summary comparison row reads revenue, not the change (P5-1)"),
+    ("E171", "P5.1", W, "        NU = xs(labels.NOT_USED)", "        NU = xs(labels.NOT_USED_ENTERING)",
+     "Excel whole-program rows read the long text (P5-2)"),
+    ("E172", "P5.1", "sw/lo.py", "    ws.repeat_rows(2)", "    ws.repeat_rows(3)",
+     "Render: the Overview repeats its first section title, not its heading row"),
 ]
 
 # Survivors accepted because they cannot change any result on valid input: id -> reason. Empty unless a run shows
@@ -1326,14 +1403,28 @@ def main():
 
     out_dir = os.path.join(ROOT, "output", "mutation")
     os.makedirs(out_dir, exist_ok=True)
-    name = "report_excel.json" if args.excel else "report.json"
+    name = report_name(args.excel, args.only)
     with open(os.path.join(out_dir, name), "w") as f:
-        json.dump({"mode": "excel" if args.excel else "python", "baseline": line, "baseline_collected": base_count,
+        json.dump({"mode": "excel" if args.excel else "python", "rerun_of": args.only or None,
+                   "baseline": line, "baseline_collected": base_count,
                    "deselected": DESELECT, "fixture": os.environ.get("YA_FIXTURE_PATH") is not None,
                    "counts": counts, "catches_by_test": by_test, "warning": warning, "wall_seconds": wall,
                    "jobs": args.jobs, "results": results, "equivalent": EQUIVALENT}, f, indent=1)
+    print(f"report: {os.path.relpath(os.path.join(out_dir, name), ROOT)}")
     bad = [r for r in results if r["status"] in ("survived", "not applied", "count mismatch")]
     sys.exit(1 if bad else 0)
+
+
+def report_name(excel, only, now=None):
+    """[v0.6.5, P5-6] report.json / report_excel.json for a full run; a rerun of chosen mutants gets its own name
+    (the IDs, up to six, and the time), so it never overwrites a full run's report."""
+    base = "report_excel" if excel else "report"
+    if not only:
+        return base + ".json"
+    ids = [x for x in only.split(",") if x]
+    tag = "-".join(ids[:6]) + (f"-and{len(ids) - 6}more" if len(ids) > 6 else "")
+    stamp = (now or time.strftime("%Y%m%d-%H%M%S"))
+    return f"{base}_rerun_{tag}_{stamp}.json"
 
 
 if __name__ == "__main__":

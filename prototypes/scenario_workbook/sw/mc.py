@@ -3,6 +3,7 @@
 Per draw, e ~ Normal(1, s); each cell's yield is clip(e x y_c, 0, 1); enrollment ~ Binomial(A_c, clipped yield),
 independent across cells given e. With groups and rho < 1, cells in the two groups take shocks e1 and e2 with
 correlation rho. Non-integer admits: Binomial(floor(A), p) + Bernoulli(frac(A) x p), as in risk.exact_pmf.
+[v0.6.5, O37] s is the total year-to-year variation, risk.total_s = sqrt(s_year^2 + s_base^2); every caller passes it.
 """
 import numpy as np
 

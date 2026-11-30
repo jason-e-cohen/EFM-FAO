@@ -29,7 +29,7 @@ def test_targets_under_cap(syn_cfg, scale):
         lc = L.evaluate(cells, cfg, s, base, "middle")
         assert lc.need_rate == lb.need_rate
         cp = risk.class_probs(lc)
-        cf = risk.cf_class(lc.admits, lc.yld, cfg["risk"]["common_shock_sd"], s.class_cap, T, cfg["class"]["band"])
+        cf = risk.cf_class(lc.admits, lc.yld, risk.total_s(cfg, cells), s.class_cap, T, cfg["class"]["band"])
         assert cp["p_class_over_cap"] == pytest.approx(cf["p_class_over_cap"])
         assert cp["p_class_in_band"] == pytest.approx(cf["p_class_in_band"])
         if T < M:

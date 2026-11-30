@@ -40,7 +40,7 @@ def test_entering_y1_is_v06(syn_cfg, world):
     cells, base, sc = world
     cfg = syn_cfg
     lc = L.evaluate(cells, cfg, sc, base, "middle")
-    s = cfg["risk"]["common_shock_sd"]
+    s = risk.total_s(cfg, cells)                        # [v0.6.5, O37]
     G = cfg["ntr_target"]
     # v0.6: target read as given; constant = specialty (live mode has no need departure)
     assert lc.need_lump == 0.0 and lc.ntr_const == lc.specialty

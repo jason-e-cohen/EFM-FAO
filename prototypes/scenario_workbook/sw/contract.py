@@ -52,6 +52,7 @@ SK = [  # (name, prefix, python source)
     ("gross_y1", "SUM", "ledger.money"), ("merit", "SUM", "ledger.money"), ("need", "SUM", "ledger.money"),
     ("specialty", "SUM", "ledger.money"), ("aid", "SUM", "ledger.money"), ("ntr_y1", "SUM", "ledger.money"),
     ("discount_entering_y1", "SUM", "ledger.money"), ("avg_aid", "SUM", "ledger.money"),
+    ("ntr_change_vs_baseline", "SUM", "ledger.ntr_change_vs_baseline"),           # [v0.6.5, P5-1]
     ("p_ntr_y1_ge_target", "SUM", "risk.ntr"), ("p_jd_ntr_ge_goal", "SUM", "risk.ntr (all_jd)"),
     ("full_tuition_n", "SUM", "ledger.kpis"), ("no_merit_award_n", "SUM", "ledger.kpis"),
     ("barbell", "SUM", "ledger.kpis"),
@@ -216,6 +217,8 @@ def compute(run):
             }
             for key in ("gross_y1", "merit", "need", "specialty", "aid", "ntr_y1", "discount_entering_y1", "avg_aid"):
                 d[key] = mo[key]
+            # [v0.6.5, P5-1] scenario minus Baseline, case by case
+            d["ntr_change_vs_baseline"] = L.ntr_change_vs_baseline(run.lcs[run.scenarios[0].name][k], lc)
             if p is not None:
                 inc = L.incentive(lc, run.lcs[p.name][k])
                 d.update({kk: inc[kk] for kk in PARENT_ONLY})
@@ -245,8 +248,9 @@ def compute(run):
                                   + [ps["pool_breakeven_m"][k] for _, k in ct_ptargets(cfg)])          # other than 0.5
         out["conflicts"][s.name] = L.full_tuition_conflicts(cells, cfg, s, p)
         out.setdefault("award_changes", {})[s.name] = L.award_changes(cells, cfg, s, p)
-        out["price_of_target"] = out.get("price_of_target", {})
-        out["price_of_target"][s.name] = L.price_of_target(run.lcs[run.scenarios[0].name]["middle"], lcm)
+        out["ntr_change_vs_baseline"] = out.get("ntr_change_vs_baseline", {})              # Middle case [P5-1]
+        out["ntr_change_vs_baseline"][s.name] = L.ntr_change_vs_baseline(run.lcs[run.scenarios[0].name]["middle"],
+                                                                         lcm)
     return out
 
 

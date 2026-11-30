@@ -523,9 +523,10 @@ def top_quartile_merit(lc):
             "top_quartile_merit_share": top / merit if merit > 0 else 0.0, "positions": rows}
 
 
-def price_of_target(base_lc, lc):
-    """Baseline ntr_y1 minus scenario ntr_y1."""
-    return money(base_lc)["ntr_y1"] - money(lc)["ntr_y1"]
+def ntr_change_vs_baseline(base_lc, lc):
+    """[v0.6.5, P5-1] Scenario ntr_y1 minus Baseline ntr_y1 (positive = more revenue than Baseline); spec section 3's
+    "price of the target" is read as this figure (DECISIONS Nov 23)."""
+    return money(lc)["ntr_y1"] - money(base_lc)["ntr_y1"]
 
 
 def discount_row(lc):
@@ -536,14 +537,15 @@ def discount_row(lc):
     return {"discount_entering_y1": d, "discount_target": t, "margin_to_target": t - d}
 
 
-def scenario_labels(scen, cfg):
+def scenario_labels(scen, cfg, cells):
     """Labels that apply to a scenario's response-dependent outputs (section 4)."""
     out = [labels.RESPONSE_LABEL]
     shifts = [scen.yield_shift_pts, scen.yield_shift_pts_in, scen.yield_shift_pts_out, scen.yield_shift_pts_segment]
     if any(v not in (None, 0, 0.0) for v in shifts) or scen.segment_pool_lift_pct != 0:
         out.append(labels.ASSUMPTION_LABEL)
-    if cfg["risk"]["shock_source"] == "illustrative":
-        out.append(labels.shock_label(cfg["risk"]["common_shock_sd"]))
+    if labels.shock_on(cfg["risk"]["shock_source"]):
+        from . import risk
+        out.append(risk.shock_text(cfg, cells))
     return out
 
 
@@ -560,7 +562,7 @@ def segment(lc, goal=None):
         out["labels"] = []
         out["approximate"] = labels.NO_SEGMENT_CELLS
         return out
-    s = float(cfg["risk"]["common_shock_sd"])
+    s = risk.total_s(cfg, lc.cells)                 # [v0.6.5, O37] s = sqrt(s_year^2 + s_base^2)
     mu = lc.mu[m]
     M = float(mu.sum())
     V = float((lc.admits[m] * lc.yld[m] * (1 - lc.yld[m])).sum() + s * s * M * M)
@@ -589,8 +591,7 @@ def segment(lc, goal=None):
     sd_cfg = segment_def(cfg, active_segment(cfg, lc.scenario))
     if sd_cfg["share_source"] == "assumed":
         lab.append(labels.SEGMENT_SHARE_LABEL)
-    if cfg["risk"]["shock_source"] == "illustrative":
-        lab.append(labels.shock_label(s))
+    lab += risk.shock_labels(cfg, lc.cells)
     out["labels"] = lab
     return out
 

@@ -4,9 +4,10 @@ A template is a list of parts: literal text, or (key, format). `text(parts, valu
 `formula(parts, refs)` renders an Excel formula from cell references, using only `&`, `TEXT` and `IF`. Both forms use
 the same formats, so the workbook's narrative cells equal the Python text after recalculation (test 18).
 
-Formats: raw (text as is), g (number, general), d1 (one decimal), usd (whole dollars), musd ($ millions, two
+Formats: raw (text as is), g (number, general), poolx (the pool multiplier: "the same as last year" at 1, else "m x
+last year's"), d1 (one decimal), usd (whole dollars), musd ($ millions, two
 decimals), pct0 and pct1 (ratio shown as percent), pp1 (a value already in percent, one decimal), prob (probability;
-"under 5%" and "over 95%" while the shock is illustrative), seg_d1 (one decimal, or the segment's text when the segment
+"under 5%" and "over 95%" while the shock is illustrative or public), seg_d1 (one decimal, or the segment's text when the segment
 has no cells), scope (the incentive scope in plain words; CP-2).
 """
 import string
@@ -24,6 +25,8 @@ def xs(text):
 # ---------------------------------------------------------------------------------------------------------------
 # Formats
 
+POOL_SAME = "the same as last year"         # [v0.6.5, P5-2] the narrative at pool multiplier 1
+POOL_TIMES = " x last year's"
 SCOPE_WORDS = {"residency_out": "out-of-state admits", "segment": "the priority segment", "none": "no one"}   # CP-2
 
 
@@ -34,6 +37,8 @@ def _py(v, fmt, ctx):
         return "" if v is None else str(v)
     if fmt == "g":
         return f"{v:g}"
+    if fmt == "poolx":                     # [v0.6.5, P5-2] multiplier 1 reads "the same as last year"
+        return POOL_SAME if v == 1 else f"{v:g}{POOL_TIMES}"
     if fmt == "d1":
         return f"{labels.xl(v, 1):,.1f}"
     if fmt == "usd":
@@ -66,6 +71,8 @@ def _xl(r, fmt, ctx):
         return f"{r}"
     if fmt == "g":
         return f'{r}&""'
+    if fmt == "poolx":
+        return f'IF({r}=1,{xs(POOL_SAME)},{r}&{xs(POOL_TIMES)})'
     if fmt == "d1":
         return f'TEXT({r},"#,##0.0")'
     if fmt == "usd":
@@ -80,7 +87,8 @@ def _xl(r, fmt, ctx):
         return f'TEXT({r},"0.0")'
     if fmt == "prob":
         pct = f'TEXT({r}*100,"0")&"%"'
-        return (f'IF({ctx["shock_source"]}="illustrative",IF({r}<0.05,{xs(labels.PROB_UNDER)},'
+        ss = ctx["shock_source"]                        # [v0.6.5, O37] clamped under illustrative or public
+        return (f'IF(({ss}="illustrative")+({ss}="public")>0,IF({r}<0.05,{xs(labels.PROB_UNDER)},'
                 f'IF({r}>0.95,{xs(labels.PROB_OVER)},{pct})),{pct})')
     if fmt == "seg_d1":
         return f'IF({r}={xs(labels.NO_SEGMENT_CELLS)},{r},TEXT({r},"#,##0.0"))'
@@ -112,7 +120,7 @@ def changes_parts(has_parent):
     under a full-tuition flag are not changes and are reported after the counts when there are any."""
     if not has_parent:
         return ["Baseline: no parent scenario.", ("awards_ignored", "ignored")]
-    return ["Top-score applications: ", ("pool_multiplier", "g"), " x last year's. Awards changed in ",
+    return ["Top-score applications: ", ("pool_multiplier", "poolx"), ". Awards changed in ",
             ("awards_changed", "g"), " applicant groups; admit rates changed in ", ("rates_changed", "g"),
             " groups.", ("awards_ignored", "ignored")]
 
@@ -153,8 +161,7 @@ def label_list(run, s):
     shifts = [s.yield_shift_pts, s.yield_shift_pts_in, s.yield_shift_pts_out, s.yield_shift_pts_segment]
     if any(v not in (None, 0, 0.0) for v in shifts) or s.segment_pool_lift_pct != 0:
         out.append(labels.ASSUMPTION_LABEL)
-    if cfg["risk"]["shock_source"] == "illustrative":
-        out.append(labels.shock_label(cfg["risk"]["common_shock_sd"]))
+    out += risk.shock_labels(cfg, run.cells)
     seg = L.active_segment(cfg, s)
     if seg is not None and lc.in_segment.any():
         if L.segment_def(cfg, seg)["share_source"] == "assumed":
@@ -183,7 +190,7 @@ def labels_formula_parts(r):
     def blank0(x):
         return f'IF({x}="",0,{x})'
     assume = "+".join(f"({blank0(r[k])}<>0)" for k in ("shift", "shift_in", "shift_out", "shift_segment", "lift"))
-    shock = f'IF({r["shock_source"]}="illustrative","; "&{template_formula(labels.SHOCK_LABEL, {"s": r["s"]})},"")'
+    shock = f'IF({r["shock_on"]},"; "&{r["shock"]},"")'          # [v0.6.5, O37] the label expression from the workbook
     seg = (f'IF({r["segment_name"]}="","",IF({r["segment_cells"]}=0,"",'
            f'IF({r["share_source"]}="assumed","; "&{xs(labels.SEGMENT_SHARE_LABEL)},"")))')
     notice_text = template_formula(labels.CLASS_TARGET_NOTICE,

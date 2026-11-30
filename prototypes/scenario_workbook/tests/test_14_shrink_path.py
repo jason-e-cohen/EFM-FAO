@@ -10,7 +10,7 @@ import copy
 import numpy as np
 import pytest
 
-from sw import labels, ledger as L, response, trim
+from sw import labels, ledger as L, response, risk, trim
 from sw.config import validate
 
 GPA_TRIM = {"blank": 0, "lo": 1, "hi": 2}
@@ -199,7 +199,7 @@ def test_percentile_shares_and_cap_probability_along_the_walk(syn_cfg, worlds):
                 continue
             rates = row["rates"]
             lcN = L.evaluate(cells, cfg, L.with_rates(sc, rates), base, "middle")
-            cf = risk.cf_class(lcN.admits, lcN.yld, cfg["risk"]["common_shock_sd"], sc.class_cap, sc.class_target,
+            cf = risk.cf_class(lcN.admits, lcN.yld, risk.total_s(cfg, cells), sc.class_cap, sc.class_target,
                                cfg["class"]["band"])
             assert row["p_class_over_cap"] == pytest.approx(cf["p_class_over_cap"], abs=1e-12), (seed, row["N"])
             for q, t in risk.pct_targets(cfg):

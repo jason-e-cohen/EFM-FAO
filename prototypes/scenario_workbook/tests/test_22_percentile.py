@@ -12,7 +12,8 @@ c3    170    20      30,000  0.15   3.0       2.55
 c4    161    30      20,000  0.25   7.5       5.625
 c5    170    20      45,000  0.10   2.0       1.8
 c6    unsc.  5       0       0.30   1.5       (excluded)
-At t = 166: G+ = 9.6, G- = 19.5, sum v above = 7.892, below = 12.825; s = 0.10, rho = 1.
+At t = 166: G+ = 9.6, G- = 19.5, sum v above = 7.892, below = 12.825; s = sqrt(0.11^2 + 4/375) (toy.py; [v0.6.5, O37]),
+rho = 1.
 """
 import math
 from dataclasses import replace
@@ -21,9 +22,9 @@ import numpy as np
 import pytest
 
 from sw import labels, ledger as L, response, risk
-from toy import idx, toy_cells, toy_cfg, toy_override
+from toy import TOY_S, idx, toy_cells, toy_cfg, toy_override
 
-S_SD = 0.10
+S_SD = TOY_S                                 # [v0.6.5, O37] total s on the toy history
 GP, GM, VA, VB = 9.6, 19.5, 7.892, 12.825
 HAND = {  # q: (n, margin q G+ - (1 - q) G-)
     0.10: (10, 0.10 * GP - 0.90 * GM),          # -16.59
