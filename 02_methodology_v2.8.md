@@ -1136,9 +1136,9 @@ One line per metric. The workbook README, the policy document and any dashboard 
 4. **Enrolled (class):** first-year entrants enrolled at the census date, full-time and part-time as on the 509, excluding transfers; equals 509 matriculants (law) or CDS C1 first-time first-year enrolled (undergraduate).
 5. **Yield:** enrolled at census in the cohort ÷ admits of the cohort; an admit who defers counts as a non-enrollee in the year applied and is reported separately (confirm against how the client's 509 yield is computed).
 6. **Deposit (gross):** first enrollment deposits received; **deposit (net):** deposits not withdrawn by census; **melt:** 1 − enrolled ÷ gross deposits.
-7. **Class cap / class target:** a hard upper bound / the planned class, both on the enrolled population above. **Class range** `[lo, hi]`: the client's acceptable class, reported as P(lo <= class <= hi) **[v2.8, BR-1]**.
+7. **Class cap / class target:** a hard upper bound / the planned class, both on the enrolled population above. **Class range** `[lo, hi]`: the client's acceptable class, reported as P(lo <= class <= hi) **[v2.8, BR-1]**. P(class < lo) is reported beside P(class > cap) **[v2.8, N7]**.
 8. **Score and GPA percentiles:** as on the 509 for law (highest LSAT; LSAC UGPA; over matriculants with that measure); unscored matriculants are counted separately (O41).
-9. **Median margin at t:** enrolled with a score at or above t minus enrolled with a score below t; **P(median holds)** = P(margin ≥ 0).
+9. **Median margin at t:** enrolled with a score at or above t minus enrolled with a score below t; **P(median holds)** = P(margin ≥ 0). Client label: "net margin above median (at t)" **[v2.8, N28]**.
 10. **Share at or above t:** expected enrolled at or above t ÷ expected enrolled with a score.
 11. **Gross tuition (`gross_y1`):** enrolled × published first-year tuition; fees excluded and reported separately.
 12. **Merit, need, specialty spend:** institutional gift aid to the entering class in its first year; need is a fixed rate per enrollee in the evaluator.
@@ -1150,7 +1150,7 @@ One line per metric. The workbook README, the policy document and any dashboard 
 18. **Segment enrolled (`E_S`):** expected enrolled in segment cells; P(`E_S` ≥ goal) with the goal rounded up.
 19. **Incentive cost:** Σ enrolled × (award after incentive and cap − award before incentive).
 20. **Aid per additional enrollee:** change in merit dollars ÷ change in expected enrolled, over the cells receiving the incentive, against a parent that differs only by the incentive.
-21. **Paid-anyway share:** Σ min(parent enrolled, scenario enrolled) × incentive per enrollee ÷ incentive cost, over the cells receiving the incentive.
+21. **Paid-anyway share:** Σ min(parent enrolled, scenario enrolled) × incentive per enrollee ÷ incentive cost, over the cells receiving the incentive. "Would have enrolled anyway" is the parent's expected enrollment in each incentive cell: an expected count, not identified students, resting on the assumed response; reported under the less, middle and more responsive cases **[v2.8, N34]**.
 22. **Pool multiplier:** final complete applications at or above the pool score threshold ÷ the same in the base cycle; **pool growth to date:** the same ratio at the same week of the cycle against the same week of the prior cycle (spec v0.6.3, 0A item A6; Brandon, Nov 17).
 23. **Market award gap:** Appendix D rank-matched peer grant share minus own share, median across the approved peer set, in shares of current tuition. Public peers: normalize by nonresident tuition for out-of-state positions and resident tuition otherwise, and flag the peer **[v2.8, B3-11]**.
 24. **Evidence share:** expected enrolled in cells whose award lies outside the observed range ÷ expected class.
