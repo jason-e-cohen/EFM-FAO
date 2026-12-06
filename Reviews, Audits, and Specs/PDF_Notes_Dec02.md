@@ -112,3 +112,8 @@ End of notes (Dec 3, dictation 5).
 | N36 | Comparisons are valid only against a parent that differs by the incentive alone | Invalid comparisons print "--", with the shortened note |
 
 **Judgment calls (advisor):** "--" rather than "n/a", with a one-line legend; the Overview may run to three printed pages (CP-4 said two) to fit the key terms, scenario lines and narrative; band-cut columns print only where non-zero in the build, the rest stay hidden with a Checks row; the net-margin definitions say "about" (means, and the ABA tie rule) and stay generic ("the target median").
+
+## Added Dec 6
+
+- **N45 [P] Chance chart.** A chance that does not apply is left out of the chart, not shown as "#N/A" (desktop Excel screenshots, Dec 6). Spec 0E item 5.
+- **N46 [P] Sheet name.** The Levers sheet becomes "What-If". Spec 0E item 9.

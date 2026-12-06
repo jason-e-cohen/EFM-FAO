@@ -2,7 +2,7 @@
 
 **Program:** JD program  
 **Prepared for:** University of Richmond School of Law, Admissions and Financial Aid  
-**Prepared by:** [Frankel contact]  
+**Prepared by:** [Name, email]  
 **Date:** [Date]  
 **Response requested by:** [Date]  
 
@@ -511,7 +511,10 @@ Required: Y = send it; C = send it under the condition stated; N = optional; bla
 | `ug_tuition_usd` | decimal | Y | 1 | Published annual undergraduate tuition at your university for the same year, in dollars. Used for the tuition comparison between your programs. | Dollars |
 | `class_size_target` | int | Y | 1 | Target size of the entering JD class for that year. | Whole number |
 | `class_cap` | int | C | 1 | Hard cap on the entering class for that year, if there is one. Leave blank if the target is soft. | Whole number |
-| `continuing_ntr_usd` | decimal | C | 1 | Net tuition you expect from continuing JD students (second and third years) in that year, in dollars, after their scholarships. Needed if your revenue goal covers the whole JD student body rather than the entering class. Send your budget figure; we hold it fixed. | Dollars |
+| `class_range_low` | int | C | 1 | The smallest entering JD class you would accept for that year. Leave blank if you have no floor. | Whole number |
+| `class_range_high` | int | C | 1 | The largest entering JD class you would accept for that year, if it is below the hard cap. | Whole number |
+| `continuing_paying_count` | int | C | 1 | The number of continuing JD students (second and third years) in that year who do not hold a full-tuition scholarship, full-pay students included. Needed if your revenue goal covers the whole JD student body rather than the entering class. Count them by your own rule for attrition and transfers. | Whole number |
+| `continuing_awards_usd` | decimal | C | 1 | The total institutional scholarship dollars those continuing students will hold in that year. Needed with the count above. We apply the year's tuition to the count and subtract these awards; full-tuition scholarships are assumed to rise with tuition. | Dollars |
 | `lsat_p25_target` | int | C | 1 | The LSAT score you aim to hold at the 25th percentile of the entering class, if you track one. | LSAT score |
 | `lsat_p10_target` | int | C | 1 | The LSAT score you watch at the 10th percentile of the entering class, if you track one. | LSAT score |
 | `figure_status` | text | Y | 1 | Whether the tuition and class figures in the row are actual, decided but not yet published, or planned and still open to change. | Actual; Decided; Planned |

@@ -178,6 +178,8 @@ Sources: Jason's notes on the Phase 5.1 Summary PDF (`Reviews, Audits, and Specs
 
 **8. Tests.** 7, 10 and 28 as above; new: no intentional blank cell in a client table; bold runs present; every chart has both axis titles (chart XML); the hidden band columns and their Checks row; the Overview within three pages; the Checks rows of items 4 and 6. Mutants for the new formulas (narrative, below-floor text, Checks rows).
 
+**9. Sheet name [N46].** The Levers sheet is renamed "What-If". Every cross-sheet reference quotes it (`'What-If'!A1`); code names, named-range prefixes and the interface contract keep their names; client text, README, guides and `tests/compare_excel_saved.py` use the new name. Elsewhere in this spec, "Levers" means the What-If sheet.
+
 ## 1. Layout
 
 ```

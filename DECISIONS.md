@@ -17,6 +17,9 @@
 | Guide edits proposed in the report's Appendix A are applied by the advisor when PD-1 is accepted (after PD-1.1), with the guide state line | R51-06 |
 | Jason, on the desktop charts: they still carry the repeated boilerplate rather than explanations. Confirmed as polish-pass scope (spec 0E items 1 and 5, N17); added N45: the chance chart prints "#N/A" data labels where a figure does not apply (for example the segment goal outside the segment scenario); those points are omitted from the chart | N17, N45 |
 
+| The Levers sheet is renamed "What-If" in the polish pass (spec 0E item 9): every cross-sheet reference quoted (`'What-If'!`), code names, named-range prefixes and the contract unchanged | N46 |
+| The data-request tests that failed on Dec 6 failed because the project `.venv` has no `python-docx`, not because of the `fields.csv` edit: the six field-validation tests passed on the edited file, and the generator runs cleanly with `python-docx` (checked in a scratch folder). Regenerate the committed request outputs with the Python the data-request README uses | PD1-06 |
+
 **Order.** PD-1.1 builder, then a focused reviewer, then the desktop Excel for Mac check on the new build id; then `pd1-accepted`. The polish pass (spec 0E) follows.
 
 ### December 3, 2026 (Jason): Phase 5.1 accepted; review dispositions; PDF notes (N1 to N44; spec 0D additions and 0E)
