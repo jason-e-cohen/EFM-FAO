@@ -179,8 +179,9 @@ def test_chance_chart_reads_each_outcomes_row(built, which):
     m = re.match(r"Charts!\$A\$(\d+):\$A\$(\d+)", cat)
     r0, r1 = int(m.group(1)), int(m.group(2))
     from sw import risk
-    held = {DD.label("OUT-020", measure="GPA" if m_ == "gpa" else run.cfg["score"]["measure"], t=f"{t:g}")
-            for m_, t in risk.median_targets(run.cfg)}
+    held = {DD.label("OUT-020", measure=run.cfg["score"]["measure"], t=f"{t:g}")
+            for m_, t in risk.median_targets(run.cfg) if m_ == "score"}             # [v0.6.6, 0D] LSAT only
+    gpa = {DD.label("OUT-020", measure="GPA", t=f"{t:g}") for m_, t in risk.median_targets(run.cfg) if m_ == "gpa"}
     for j, s in enumerate(ser):
         assert s["cat"] == cat
         assert s["val"] == rng("Charts", r0, 2 + j, r1, 2 + j)
@@ -192,6 +193,7 @@ def test_chance_chart_reads_each_outcomes_row(built, which):
         assert not (held & set(labels_)), "a held median is drawn"
     else:
         assert held <= set(labels_)
+    assert gpa <= set(labels_), "the GPA median is drawn, held or not"
     sec_c = summary_row(ws, DD.lab("sec_title_C", measure=run.cfg["score"]["measure"]))
     for r, lab in zip(range(r0, r1 + 1), labels_):
         rs = summary_row(ws, lab)

@@ -95,7 +95,8 @@ def _row_figures(lc):
     m = L.money(lc)
     row = {"class_mean": float(lc.mu.sum()), "ntr_y1": m["ntr_y1"],
            "discount_entering_y1": m["discount_entering_y1"], "median": {}, "pct": {},
-           "p_class_over_cap": risk.class_probs(lc)["p_class_over_cap"]}           # [v0.6.3, BM-3]
+           "p_class_over_cap": risk.class_probs(lc)["p_class_over_cap"],           # [v0.6.3, BM-3]
+           "p_class_below_range": risk.class_probs(lc)["p_class_below_range"]}     # [v0.6.6, N7]
     for meas, t in risk.median_targets(cfg):
         md = risk.median(lc, meas, t)
         row["median"][(meas, t)] = {"margin": md["margin_t"], "p": md["p_median_t"]}

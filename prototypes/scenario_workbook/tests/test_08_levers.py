@@ -18,7 +18,7 @@ import pytest
 import yaml
 
 from conftest import PHASE2, _build_and_recalc, close, read_range
-from sw import CASES, ledger as L, response, strip, synth_cells
+from sw import CASES, contract as K, ledger as L, response, strip, synth_cells
 from sw.config import load as load_config
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -120,8 +120,13 @@ def test_shift_equals_yield_strip(levers_wb):
     row = ys[grid.index(1)]                       # Baseline block is first
     assert close(row[0], _sk(levers_wb, "SUM_CLASS_MEAN", "Shift +1"))
     assert close(row[1], _sk(levers_wb, "SUM_P_CLASS_OVER_CAP", "Shift +1"))
-    assert close(row[3], _sk(levers_wb, "SUM_NTR_Y1", "Shift +1"))
-    assert close(row[6], read_range(levers_wb["values"], "SUM_P_MEDIAN_T")[1][4])  # first threshold, Shift +1
+    cols = K.strip_columns(run.cfg)["yield_strip"]              # [v0.6.6, N7] P(class < lo) joined the strip
+    assert close(row[cols.index("p_class_below_range")], _sk(levers_wb, "SUM_P_CLASS_BELOW_RANGE", "Shift +1"))
+    assert close(row[cols.index("p_class_in_band")], _sk(levers_wb, "SUM_P_CLASS_IN_BAND", "Shift +1"))
+    assert close(row[cols.index("ntr_mean")], _sk(levers_wb, "SUM_NTR_Y1", "Shift +1"))
+    t0 = run.cfg["score"]["median_thresholds"][0]
+    assert close(row[cols.index(f"p_median_score_{t0:g}")],
+                 read_range(levers_wb["values"], "SUM_P_MEDIAN_T")[1][4])      # first threshold, Shift +1
     # strip at d = 0 equals the scenario itself
     row0 = ys[grid.index(0)]
     assert close(row0[0], _sk(levers_wb, "SUM_CLASS_MEAN", "Baseline"))

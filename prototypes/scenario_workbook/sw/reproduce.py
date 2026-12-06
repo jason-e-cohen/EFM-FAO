@@ -645,11 +645,12 @@ def build_synthetic(out_root, seed=101, sentinel=False, name=None):
                           sentinel=sentinel, name=name)
 
 
-def from_fixture(path, cfg_path=None):
-    """Load the fixture and return (cfg, cells, scenarios, loaded, fx)."""
+def from_fixture(path, cfg_path=None, config_local=None):
+    """Load the fixture and return (cfg, cells, scenarios, loaded, fx). config_local [v0.6.6, BR-10]: a local config
+    outside the repository, deep-merged over the config."""
+    from .config import merged_raw
     cfg_path = cfg_path or os.path.join(ROOT, "config", "richmond.yaml")
-    with open(cfg_path) as f:
-        cfg_raw = yaml.safe_load(f)
+    cfg_raw = merged_raw(cfg_path, config_local)
     fx = load_fixture(path, cfg_raw)
     cfg = reproduce_config(cfg_raw, fx)
     cells = from_long(fx["cells"], cfg)
@@ -921,13 +922,20 @@ def acceptance_order(names):
     return first + [n for n in names if n not in first]
 
 
-def run_fixture(path, out_root, cfg_path=None, sentinel=False, pdf=False, profile=None, write=True):
+def run_fixture(path, out_root, cfg_path=None, sentinel=False, pdf=False, profile=None, write=True,
+                config_local=None):
     """Load, build and compare. Returns a dict: path, info, rows, report."""
-    cfg, cells, scenarios, loaded, fx = from_fixture(path, cfg_path)
+    from .build import display_path
+    cfg, cells, scenarios, loaded, fx = from_fixture(path, cfg_path, config_local)
     meta = {"data_source": f"{os.path.basename(path)} (validation fixture, read at run time)",
-            "config_path": os.path.relpath(cfg_path or os.path.join(ROOT, "config", "richmond.yaml"), ROOT),
+            "config_path": display_path(cfg_path or os.path.join(ROOT, "config", "richmond.yaml")),
             "scenarios_path": "loaded from the fixture",
             "reproduce_source": "fixture read from " + ENV}
+    if config_local is not None:
+        import hashlib
+        meta["config_local_path"] = display_path(config_local)
+        with open(config_local, "rb") as f:
+            meta["config_local_hash"] = hashlib.sha256(f.read()).hexdigest()
     if write:
         wpath, info = build_workbook(cfg, cells, scenarios, loaded, out_root, meta, sentinel=sentinel, pdf=pdf,
                                      profile=profile)
@@ -974,6 +982,8 @@ def main():
     ap = argparse.ArgumentParser(description="Build the reproduce-mode workbook from the validation fixture.")
     ap.add_argument("--out", default=os.path.join(ROOT, "output"))
     ap.add_argument("--config", default=os.path.join(ROOT, "config", "richmond.yaml"))
+    ap.add_argument("--config-local", default=None, metavar="PATH",
+                    help="local config outside the repository, deep-merged over --config (BR-10)")
     ap.add_argument("--pdf", action="store_true")
     ap.add_argument("--sentinel", action="store_true")
     ap.add_argument("--synthetic", type=int, metavar="SEED",
@@ -986,7 +996,8 @@ def main():
     path = os.environ.get(ENV)
     if not path:
         raise SystemExit(f"set {ENV} to the fixture's path")
-    res = run_fixture(path, args.out, args.config, sentinel=args.sentinel, pdf=args.pdf)
+    res = run_fixture(path, args.out, args.config, sentinel=args.sentinel, pdf=args.pdf,
+                      config_local=args.config_local)
     rp = write_report(res["report"], args.out)
     print(res["path"])
     print(rp)

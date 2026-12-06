@@ -9,6 +9,8 @@ SHOCK_LABEL = ("Year-to-year variation included: {s_year} from public ABA data o
                "classes; total {s}.")
 SHOCK_LABEL_ILLUSTRATIVE = "Year-to-year variation assumed (s = {s}), not yet calibrated"
 SEGMENT_SHARE_LABEL = "Segment share assumed, not from client data"
+# [v0.6.6, BR-8] segment cells split from client state totals (prep/segment_shares.py; share_source client_counts)
+SEGMENT_ALLOCATED_LABEL = "Segment counts allocated from the client's state totals (the same share in every score band)"
 
 # Range kinds [v0.6, B4-9]; never combined
 RANGE_OUTCOME = "Likely range (90%)"                       # CP-2: was "90% outcome range"
@@ -36,8 +38,11 @@ RHO_SENSITIVITY = "if high- and lower-scoring admits' yields move differently fr
 # Percentile targets, revenue goal and pool growth [v0.6.3, BM-1, BM-4, BM-6]
 PCT_APPROX_LABEL = "approximate (fewer than 20 students expected below the target score)"
 BAND_NOT_SCORE_LABEL = "band, not a score"
-CONTINUING_LABEL = "continuing-student revenue as supplied by the school; attrition and renewals not modeled"
-CONTINUING_HELD = "continuing revenue held at the supplied figure"
+CONTINUING_LABEL = ("continuing-student revenue from the client's counts and award totals at the scenario's tuition; "
+                    "full-tuition awards renewed at the new tuition; attrition and transfers as supplied by the "
+                    "client")                                                                   # [v0.6.6, BR-4]
+CONTINUING_MOVES = ("continuing-student revenue recalculated at each tuition: paying continuing students x tuition, "
+                    "less their awards")                                                        # [v0.6.6, BR-4]
 POOL_BREAKEVEN_LABEL = ("application multiple (versus the base year) at which the expected class "
                         "meets the target or the mean cushion reaches zero; not a chance")
 POOL_YTD_MARKER = "growth to date ({as_of}) is about here"
@@ -58,7 +63,8 @@ POOL_BE_BELOW_GRID = "below the smallest multiple in the table"
 POOL_YTD_TIE = "a tie between two grid rows goes to the upper row"                                # R4-13
 NOT_USED = "not used"                         # [v0.6.5, P5-2] cells of the whole-JD-program rows (one line each)
 NOT_USED_ENTERING = "not used (the goal covers the entering class only)"                       # CP-2                                                       # R4-12
-ALL_JD_NEEDS_CONTINUING = "ntr_goal_basis all_jd needs continuing_ntr_usd"                         # R4-11
+ALL_JD_NEEDS_CONTINUING = ("ntr_goal_basis all_jd needs continuing.paying_count and "
+                           "continuing.awards_usd")                                    # R4-11; [v0.6.6, BR-4]
 NEED_DEPARTURE_NOTE = ("a scenario's need_total departure from need.total is a fixed dollar amount (it does not scale "
                        "with class); need.total itself scales with class")                       # R4-07
 
@@ -69,13 +75,27 @@ HELD_COLUMNS = "median and percentile figures"      # section 7: held strip colu
 # The client legend (Summary "Labels and range kinds"): plain names and wording, no review IDs or config keys
 LEGEND_NAMES = {"SHOCK_LABEL": "Year-to-year variation", "RESPONSE_LABEL": "Response",
                 "ASSUMPTION_LABEL": "Client-input assumptions", "SEGMENT_SHARE_LABEL": "Segment share",
+                "SEGMENT_ALLOCATED_LABEL": "Segment counts",
                 "PCT_APPROX_LABEL": "Approximate percentile", "BAND_NOT_SCORE_LABEL": "Score bands",
                 "CONTINUING_LABEL": "Continuing students", "POOL_BREAKEVEN_LABEL": "Break-even application multiple"}
 LEGEND_PROB = "chances below 5% read '{under}' and above 95% read '{over}'"     # [v0.6.5, O37]
 LEGEND_NEED = ("need aid scales with the class at a fixed amount per enrollee; a scenario's change to total need aid "
                "is a fixed dollar amount and does not scale with the class")
 LEGEND_TIE = "a median or percentile target {rule}"
-LEGEND_HELD = "until the LSAT basis is confirmed, every median and percentile figure reads '{hold}'. This workbook: {state}"
+LEGEND_HELD = ("until the LSAT basis is confirmed, every LSAT median and percentile figure reads '{hold}'; GPA figures "
+               "show. This workbook: {state}")                                              # [v0.6.6, 0D]
+
+# PD-1 (spec 0D) [v0.6.6]
+NO_GOAL = "--"                                       # N9: the gap to the revenue goal when no goal is set
+ADMIT_RATE_NOTE = ("Changing admit rates moves no yield: the yield of each group stays the same when more or fewer of "
+                   "its applicants are admitted (marginal-admit yield is not modeled).")       # BR-6, BR-13
+CLIENT_REPORTED_TAG = "client-reported (preliminary)"                                          # BR-9
+CLIENT_REPORTED_NOT_RUN = "not run: no client-reported figures for {y}"
+CLIENT_REPORTED_ALL_AGREE = "report only: the cell data agree with every client-reported figure"
+CLIENT_REPORTED_SOME_DIFFER = ("report only: {k} of {n} client-reported figures disagree with the cell data "
+                               "(see History)")
+POOL_YTD_ALL_APPS = ("a series of all applications does not fill this: growth to date counts complete applications at "
+                     "or above the top score group's lowest score only")                       # BR-7
 
 # Segment block [v0.6, B1-8, B1-14]
 NO_SEGMENT_CELLS = "no priority-segment students in the data"

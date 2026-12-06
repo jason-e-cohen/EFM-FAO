@@ -32,7 +32,7 @@ def test_pool_strip_equals_ledger(syn_cfg, worlds):
         for row in ps["pool_strip"]:
             m = row["pool_multiplier"]
             lc = L.evaluate(cells, cfg, replace(sc, pool_multiplier=m), base, "middle")
-            cf = risk.cf_class(lc.admits, lc.yld, s, sc.class_cap, sc.class_target, cfg["class"]["band"])
+            cf = risk.cf_class(lc.admits, lc.yld, s, sc.class_cap, *cfg["class"]["range"])
             assert row["class_mean"] == pytest.approx(float(lc.mu.sum()), rel=1e-12)
             assert row["p_class_over_cap"] == pytest.approx(cf["p_class_over_cap"], abs=1e-12)
             # F-4: the median at every score median threshold

@@ -352,8 +352,11 @@ def test_build_id_hashes_the_generator_code(tmp_path):
     assert m["code_hash"] == h.hexdigest()
     with open(os.path.join(ROOT, "docs", "data_dictionary", "dictionary.csv"), "rb") as f:
         assert m["dictionary_hash"] == hashlib.sha256(f.read()).hexdigest()           # spec v0.6.4 CP-1
-    parts = [m["config_hash"], m["data_hash"], m["scenarios_hash"], m["requirements_lock_hash"], m["code_hash"],
-             m["dictionary_hash"]]
+    # [v0.6.6, BR-10] the build id hashes the merged config; config_hash is the config file's own hash (RunLog)
+    with open(os.path.join(ROOT, "config", "synthetic.yaml"), "rb") as f:
+        assert m["config_hash"] == hashlib.sha256(f.read()).hexdigest()
+    parts = [m["merged_config_hash"], m["data_hash"], m["scenarios_hash"], m["requirements_lock_hash"],
+             m["code_hash"], m["dictionary_hash"]]
     assert info["build_id"] == hashlib.sha256("|".join(parts).encode()).hexdigest()[:12]
     ws = openpyxl.load_workbook(path)["RunLog"]
     log = {ws.cell(r, 1).value: ws.cell(r, 2).value for r in range(1, ws.max_row + 1)}
@@ -499,7 +502,7 @@ def test_phase22_coverage(main_wb, edge_wb):
         flags = [risk.pct(lc, q, t)["approximate"] for q, t in targets]
         assert labels.PCT_APPROX_LABEL in flags and "" in flags
     cfg = edge_wb["info"]["run"].cfg
-    assert cfg["ntr_goal_basis"] == "all_jd" and cfg["continuing_ntr_usd"] > 0
+    assert cfg["ntr_goal_basis"] == "all_jd" and cfg["continuing"]["paying_count"] > 0     # [v0.6.6, BR-4]
     assert cfg["trim"]["protect_segment"] == "above_floor"
     assert cfg["tuition_by_year_usd"] and cfg["cycle"]["plan_cycle"] in cfg["tuition_by_year_usd"]
     assert cfg["pool_ytd_growth"] is not None and cfg["pool_ytd_as_of"] is None

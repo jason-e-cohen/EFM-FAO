@@ -50,7 +50,7 @@ def toy_cfg(**over):
     raw["tuition_base"] = 50000
     raw["tuition_increase_by_year"] = {2027: 6.0}
     raw["need"] = {"total": 25000, "reference_class": 25}
-    raw["class"] = {"cap": 40, "target": 40, "band": 3, "what_if": [25, 30, 35, 40],
+    raw["class"] = {"cap": 40, "target": 40, "range": [37, 40], "what_if": [25, 30, 35, 40],   # [v0.6.6, BR-1]
                     "supported_range": [25, 40], "reject_range": [20, 44]}
     raw["integer_admits"] = False
     raw["integer_enrolled"] = False

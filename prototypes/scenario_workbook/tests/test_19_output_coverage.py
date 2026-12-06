@@ -66,10 +66,11 @@ def test_class_range_and_probabilities():
     assert d["class_mean"] == pytest.approx(30.6, abs=1e-12)
     assert d["class_lo90"] == pytest.approx(30.6 - Z * sd, abs=1e-9)          # 19.8024
     assert d["class_hi90"] == pytest.approx(30.6 + Z * sd, abs=1e-9)          # 41.3976
-    p = risk.class_probs(lc)                                                   # cap 40, target 40, band 3
+    p = risk.class_probs(lc)                                                   # cap 40, target 40, range [37, 40]
     assert p["p_class_over_cap"] == pytest.approx(1 - norm.cdf((40.5 - 30.6) / sd), abs=1e-12)
-    assert p["p_class_in_band"] == pytest.approx(norm.cdf((43.5 - 30.6) / sd) - norm.cdf((36.5 - 30.6) / sd),
-                                                 abs=1e-12)
+    assert p["p_class_in_band"] == pytest.approx(norm.cdf((40.5 - 30.6) / sd) - norm.cdf((36.5 - 30.6) / sd),
+                                                 abs=1e-12)                    # [v0.6.6, BR-1] P(37 <= class <= 40)
+    assert p["p_class_below_range"] == pytest.approx(norm.cdf((36.5 - 30.6) / sd), abs=1e-12)   # [v0.6.6, N7]
 
 
 def test_class_lo90_clipped_at_zero():

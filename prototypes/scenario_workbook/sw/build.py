@@ -14,6 +14,7 @@ import argparse
 import copy
 import hashlib
 import io
+import json
 import os
 import subprocess
 from dataclasses import dataclass, field, fields
@@ -24,13 +25,28 @@ from . import CASES
 from . import ledger as L
 from . import response
 from .cells import read_csv
-from .config import ConfigError, load as load_config
+from .config import ConfigError, load as load_config, merged_raw
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 SCENARIO_FIELDS = {f.name for f in fields(L.Scenario)} - {"name", "parent", "admit_rate", "award_usd", "full_tuition",
                                                          "notices", "yield_loaded", "tuition_loaded_usd"}
 BASELINE_FIELDS = {"name", "description", "segment"}
+DESCRIPTION_MAX = 200          # [v0.6.6, N4] a scenario description: plain text, at most 200 characters
+
+
+def check_description(name, desc):
+    """[v0.6.6, N4] Optional `description`: one line of plain text, at most DESCRIPTION_MAX characters (the workbook
+    writes it as a string, never as a formula)."""
+    if desc is None:
+        return ""
+    if not isinstance(desc, str):
+        raise ConfigError(f"scenario {name!r}: description must be plain text")
+    if len(desc) > DESCRIPTION_MAX:
+        raise ConfigError(f"scenario {name!r}: description has {len(desc)} characters (at most {DESCRIPTION_MAX})")
+    if "\n" in desc or "\r" in desc:
+        raise ConfigError(f"scenario {name!r}: description must be one line of plain text")
+    return desc
 
 
 @dataclass
@@ -64,7 +80,7 @@ def scenarios_from_specs(specs, cells, cfg):
     if extra:
         raise ConfigError(f"Baseline takes its levers from the data; fields not allowed: {sorted(extra)}")
     base = L.baseline(cells, cfg, name=b.get("name", "Baseline"), segment=b.get("segment"))
-    base.description = b.get("description", "")
+    base.description = check_description(base.name, b.get("description"))
     out = [base]
     by_name = {base.name: base}
     for sp in specs[1:]:
@@ -75,6 +91,8 @@ def scenarios_from_specs(specs, cells, cfg):
         parent = sp.pop("parent", None)
         if parent not in by_name:
             raise ConfigError(f"scenario {name!r}: parent {parent!r} is not defined above it")
+        if "description" in sp:
+            sp["description"] = check_description(name, sp["description"])
         ov = sp.pop("overrides", {}) or {}
         unknown = set(sp) - SCENARIO_FIELDS
         if unknown:
@@ -110,12 +128,41 @@ def _sha(b):
     return hashlib.sha256(b).hexdigest()
 
 
-def input_hashes(cfg_path, cells, scen_bytes):
+def input_hashes(cfg_path, cells, scen_bytes, local_path=None):
+    """Hashes of the inputs. [v0.6.6, BR-10] The build id hashes the merged config (the config with the local config
+    merged over it, serialized canonically); RunLog lists the two files' own hashes, never their values."""
     with open(cfg_path, "rb") as f:
-        cfg_b = f.read()
+        base_b = f.read()
+    merged = merged_raw(cfg_path, local_path)
+    merged_b = json.dumps(_canon(merged), sort_keys=True, default=str).encode()
     buf = io.StringIO()
     cells.to_long().to_csv(buf, index=False, float_format="%.10g")
-    return hashes_from_bytes(cfg_b, buf.getvalue().encode(), scen_bytes)
+    h = hashes_from_bytes(merged_b, buf.getvalue().encode(), scen_bytes)
+    h["merged_config_hash"] = h["config_hash"]
+    h["config_hash"] = _sha(base_b)
+    if local_path is not None:
+        with open(local_path, "rb") as f:
+            h["config_local_hash"] = _sha(f.read())
+    return h
+
+
+def _canon(x):
+    """Mapping keys as text (YAML maps may mix int and str keys), recursively, so the merged config serializes in one
+    order."""
+    if isinstance(x, dict):
+        return {str(k): _canon(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_canon(v) for v in x]
+    return x
+
+
+def display_path(path):
+    """A path for RunLog: relative to the prototype when inside it, else with the home folder shown as ~."""
+    p = os.path.abspath(path)
+    if p.startswith(ROOT + os.sep):
+        return os.path.relpath(p, ROOT)
+    home = os.path.expanduser("~")
+    return "~" + p[len(home):] if p.startswith(home + os.sep) else p
 
 
 def hashes_from_bytes(cfg_bytes, data_bytes, scen_bytes):
@@ -175,25 +222,28 @@ def load_cells(cfg, data, seed):
 
 
 def build(cfg_path, data, scenarios_path, out_root, seed=101, pdf=False, sentinel=False, name="workbook.xlsx",
-          profile=None):
+          profile=None, config_local=None):
     """Build one workbook. Returns (path, info); info has the build id, the run, the expected value of every formula
-    cell, the contract dump, the named ranges and the sheet layout (for the tests)."""
+    cell, the contract dump, the named ranges and the sheet layout (for the tests). config_local [v0.6.6, BR-10]: a
+    local config outside the repository, deep-merged over the config."""
     from . import workbook
-    cfg = load_config(cfg_path)
+    cfg = load_config(cfg_path, config_local)
     cells, meta = load_cells(cfg, data, seed)
     with open(scenarios_path, "rb") as f:
         scen_bytes = f.read()
     specs = yaml.safe_load(scen_bytes)["scenarios"]
     scenarios = scenarios_from_specs(specs, cells, cfg)
-    meta.update(input_hashes(cfg_path, cells, scen_bytes))
+    meta.update(input_hashes(cfg_path, cells, scen_bytes, config_local))
+    if config_local is not None:
+        meta["config_local_path"] = display_path(config_local)
     # Levers shows a blank segment cell (the default: the only configured segment) unless Baseline names one
     # [v0.6.2, P2-07]
     meta["baseline_segment_named"] = bool(specs[0].get("segment"))
     meta["git_commit"] = git_commit()
     meta["uncommitted_files"] = uncommitted_files()
     meta["cached_values"] = "sentinel" if sentinel else "python"
-    meta["config_path"] = os.path.relpath(cfg_path, ROOT)
-    meta["scenarios_path"] = os.path.relpath(scenarios_path, ROOT)
+    meta["config_path"] = display_path(cfg_path)
+    meta["scenarios_path"] = display_path(scenarios_path)
     run = make_run(cfg, cells, scenarios, meta)
     out_dir = os.path.join(out_root, cfg["client"]["id"], str(cfg["cycle"]["plan_cycle"]), meta["build_id"])
     os.makedirs(out_dir, exist_ok=True)
@@ -208,6 +258,8 @@ def build(cfg_path, data, scenarios_path, out_root, seed=101, pdf=False, sentine
 def main():
     ap = argparse.ArgumentParser(description="Build a scenario workbook (live mode).")
     ap.add_argument("--config", required=True)
+    ap.add_argument("--config-local", default=None, metavar="PATH",
+                    help="local config outside the repository, deep-merged over --config (client values; BR-10)")
     ap.add_argument("--data", required=True, help="cells.csv or 'synthetic'")
     ap.add_argument("--seed", type=int, default=101, help="synthetic world seed")
     ap.add_argument("--scenarios", required=True)
@@ -217,7 +269,8 @@ def main():
                     help="cache -999 in every formula cell (the copy for the desktop Excel check, spec test 3)")
     args = ap.parse_args()
     path, info = build(args.config, args.data, args.scenarios, args.out, seed=args.seed, pdf=args.pdf,
-                       sentinel=args.sentinel, name="workbook_sentinel.xlsx" if args.sentinel else "workbook.xlsx")
+                       sentinel=args.sentinel, name="workbook_sentinel.xlsx" if args.sentinel else "workbook.xlsx",
+                       config_local=args.config_local)
     print(path)
     if info.get("pdf"):
         print(info["pdf"])

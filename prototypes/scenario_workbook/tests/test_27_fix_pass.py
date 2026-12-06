@@ -52,9 +52,12 @@ def test_hold_contract_ranges_equal_the_dump(hold_wb):
         got, exp = read_range(wb, rn), dump[rn]
         assert all(close(g, e) for ga, ea in zip(got, exp) for g, e in zip(ga, ea)), rn
         held += sum(e == H for ea in exp for e in ea)
-    for rn in ("SUM_MARGIN_T", "SUM_P_MEDIAN_T", "SUM_P_MEDIAN_T_RHO05", "SUM_MARGIN_Q_T", "SUM_P_PCT_Q_T",
-               "SUM_P_PCT_Q_T_RHO05", "SUM_PCT_BAND_Q"):
+    for rn in ("SUM_MARGIN_Q_T", "SUM_P_PCT_Q_T", "SUM_P_PCT_Q_T_RHO05", "SUM_PCT_BAND_Q"):
         assert all(v == H for row in read_range(wb, rn) for v in row), rn
+    tg = risk.median_targets(hold_wb["info"]["run"].cfg)                 # [v0.6.6, 0D] the GPA median rows show
+    for rn in ("SUM_MARGIN_T", "SUM_P_MEDIAN_T", "SUM_P_MEDIAN_T_RHO05"):
+        for i, row in enumerate(read_range(wb, rn)):
+            assert all((v == H) == (tg[i // 3][0] == "score") for v in row), (rn, i)
     assert held > 0
 
 
@@ -74,6 +77,10 @@ def test_hold_replaces_every_median_and_percentile_figure(hold_wb, main_wb):
                 or a in labels.LEGEND_NAMES.values():                        # notes, sub-headings, the legend
             continue
         is_pos = bool(re.search(r"median|percentile|band where", a, re.I))
+        if re.search(r"median GPA|GPA is|at \d\.\d\d\b|GPA \d", a):     # [v0.6.6, 0D] GPA figures show
+            vals = [ws.cell(r, 3 + j).value for j in range(nS)]
+            assert not any(v == H for v in vals), (a, vals)
+            continue
         m = re.match(rf"(?:Share at|Students enrolled with) {meas} (\d+) or higher", a)
         if m:
             is_pos = m.group(1) in held_ts
@@ -100,7 +107,7 @@ def test_hold_replaces_every_median_and_percentile_figure(hold_wb, main_wb):
     outcome = [t for t in narr if isinstance(t, str) and t.startswith("Expected class ")]
     assert len(outcome) == nS
     for t in outcome:
-        assert H in t and "cushion" not in t
+        assert H in t and t.count("cushion") == 1 and "Median GPA" in t        # [v0.6.6, 0D] GPA shows
     # everything not held equals the unheld build: the layouts match row for row (a held figure is replaced, never
     # removed), so compare every number in the rows both builds label alike
     assert len(lab) == len(labm)
@@ -212,6 +219,8 @@ def _held_values(run, vals):
     hts = K.held_ts(cfg)
     for (s, k), d in vals["sk"].items():
         for key, md in d["median"].items():
+            if key[0] == "gpa":                                        # [v0.6.6, 0D] the GPA median shows
+                continue
             for x in ("margin_t", "margin_expected", "p_median_t", "p_median_t_rho05"):
                 add(md.get(x), (s, k, "median", key, x))
         for key, pc in d["pct"].items():
@@ -224,8 +233,6 @@ def _held_values(run, vals):
                 add(kp["enrolled_at_or_above"][t], (s, k, "enrolled at or above", t))
         if K.is_held(dict(cfg, hold_position_rows=True), "enrolled_below_floor"):
             add(kp["enrolled_below_floor"], (s, k, "enrolled below floor"))
-        if K.is_held(dict(cfg, hold_position_rows=True), "enrolled_gpa_hi"):
-            add(kp["enrolled_gpa_hi"], (s, k, "enrolled gpa hi"))
     for sc in run.scenarios:
         s = sc.name
         ps = vals["strips"][s]["pool_strip"]
@@ -242,9 +249,13 @@ def _held_values(run, vals):
                 add(pc["p"], (s, "pool strip", key, "p"))
         for row in vals["strips"][s]["yield_strip"]["yield_strip"]:
             for key, md in row["median"].items():
+                if key[0] == "gpa":                                    # [v0.6.6, 0D] the GPA median shows
+                    continue
                 add(md["margin"], (s, "yield strip", key)); add(md["p"], (s, "yield strip", key))
         for row in vals["strips"][s]["class_table"]["class_table"]:
             for key, md in row.get("median", {}).items():
+                if key[0] == "gpa":
+                    continue
                 add(md["margin"], (s, "class table", key)); add(md["p"], (s, "class table", key))
             for key, pc in row.get("pct", {}).items():
                 add(pc["margin"], (s, "class table", key)); add(pc["p"], (s, "class table", key))
@@ -430,8 +441,11 @@ def test_entering_rows_and_targets(main_wb, edge_wb):
             if a:
                 row.setdefault(a, r)
         assert ws.cell(row[DD.label("OUT-041")], 3).value == cfg["ntr_target"]
-        eff = ws.cell(row[DD.label("OUT-042")], 3).value
-        assert close(eff, cfg["ntr_target"] - (cfg["continuing_ntr_usd"] if all_jd else 0))
+        from sw import config as C
+        for j, s in enumerate(run.scenarios):                  # [v0.6.6, BR-4] per scenario, at its own tuition
+            eff = ws.cell(row[DD.label("OUT-042")], 3 + j).value
+            T = run.lcs[s.name]["middle"].tuition
+            assert close(eff, cfg["ntr_target"] - (C.continuing_ntr(cfg, T) if all_jd else 0)), s.name
         for a in (DD.label("OUT-045"), DD.label("OUT-046")):
             v = ws.cell(row[a], 3).value
             assert (v == labels.NOT_USED) != all_jd, (a, v)              # [v0.6.5, P5-2] one short line
@@ -483,8 +497,9 @@ def test_hold_in_python(tmp_path):
         a, b = d0[rn], d1[rn]
         for i, (ra, rb) in enumerate(zip(a, b)):
             for j, (x, y) in enumerate(zip(ra, rb)):
-                if rn in ("SUM_MARGIN_T", "SUM_P_MEDIAN_T", "SUM_P_MEDIAN_T_RHO05", "SUM_MARGIN_Q_T", "SUM_P_PCT_Q_T",
-                          "SUM_P_PCT_Q_T_RHO05", "SUM_PCT_BAND_Q"):
+                if rn in ("SUM_MARGIN_T", "SUM_P_MEDIAN_T", "SUM_P_MEDIAN_T_RHO05"):
+                    held = risk.median_targets(cfg)[i // 3][0] == "score"         # [v0.6.6, 0D] GPA shows
+                elif rn in ("SUM_MARGIN_Q_T", "SUM_P_PCT_Q_T", "SUM_P_PCT_Q_T_RHO05", "SUM_PCT_BAND_Q"):
                     held = True
                 elif rn == "SUM_SHARE_AT_OR_ABOVE_T":
                     held = score_ts[i // 3] in ts
@@ -503,23 +518,27 @@ def test_hold_in_python(tmp_path):
     assert changed > 100
     for col in ("margin_score_166", "p_median_score_166", "p_pct_q0.25_161"):
         assert K.held_strip_col(col)
+    for col in ("margin_gpa_3.83", "p_median_gpa_3.83"):                                # [v0.6.6, 0D]
+        assert not K.held_strip_col(col)
+    assert not K.is_held(cfg, "enrolled_gpa_hi") and not K.is_held(cfg, "p_median_t", measure="gpa")
     for col in ("class_mean", "ntr_y1", "growth", "marker", "status"):
         assert not K.held_strip_col(col)
     vals = K.compute(run)
     for s in run.scenarios:
         t = NAR.outcome(run, vals, s)
         floor_held = cfg["score"]["floor"] in K.held_ts(cfg)                  # F-1: the count below the floor
-        assert t.count(H) == len(cfg["score"]["median_thresholds"]) + 1 + floor_held and "cushion" not in t
+        # [v0.6.6, 0D] the score medians are held; the GPA median shows with its cushion
+        assert t.count(H) == len(cfg["score"]["median_thresholds"]) + floor_held
+        assert t.count("cushion") == 1 and "Median GPA" in t.split("cushion")[0][-40:]
         assert "cushion" in NAR.outcome(run0, K.compute(run0), s)
     cols = K.strip_columns(cfg)["class_table"]
     assert [c for c in cols if c.startswith("margin_q")] == [f"margin_q{q:g}_{t:g}" for q, t in
                                                              risk.pct_targets(cfg) if q != 0.5]
-    # F-1: the counts a held figure can be read off directly are held (synthetic: floor 154 is the 10th percentile's t;
-    # GPA hi starts at the GPA median threshold), and only under hold or when they coincide
-    assert K.is_held(cfg, "enrolled_below_floor") and K.is_held(cfg, "enrolled_gpa_hi")
+    # F-1: the count a held figure can be read off directly is held (synthetic: floor 154 is the 10th percentile's t),
+    # and only under hold or when they coincide. [v0.6.6, 0D] The GPA-hi count shows (the hold covers LSAT only)
+    assert K.is_held(cfg, "enrolled_below_floor") and not K.is_held(cfg, "enrolled_gpa_hi")
     assert not K.is_held(run0.cfg, "enrolled_below_floor") and not K.is_held(run0.cfg, "enrolled_gpa_hi")
     assert not K.is_held(dict(cfg, score=dict(cfg["score"], floor=152)), "enrolled_below_floor")
-    assert not K.is_held(dict(cfg, gpa=dict(cfg["gpa"], hi_at_or_above=3.9)), "enrolled_gpa_hi")
     # F-4: no q = 0.5 percentile entry in the dump; the medians carry them, every one of them in the pool strip
     meds = cfg["score"]["median_thresholds"]
     npq = sum(q != 0.5 for q, _ in risk.pct_targets(cfg))
@@ -527,7 +546,7 @@ def test_hold_in_python(tmp_path):
         assert len(d0[rn]) == 3 * npq, rn
     assert all(len(r) == 1 + len(meds) + npq for r in d0["PS_POOL_BREAKEVEN_M"])
     assert K.strip_columns(cfg)["pool_strip"] == (
-        ["growth", "class_mean", "p_class_over_cap", "ntr_mean", "ntr_sd"]
+        ["growth", "class_mean", "p_class_over_cap", "p_class_below_range", "ntr_mean", "ntr_sd"]
         + [x for t in meds for x in (f"margin_score_{t:g}", f"p_median_score_{t:g}")]
         + [f"p_pct_q{q:g}_{t:g}" for q, t in risk.pct_targets(cfg) if q != 0.5] + ["marker"])
     assert all(len(r) == len(K.strip_columns(cfg)["pool_strip"]) for r in d0["PS_POOL_STRIP"])

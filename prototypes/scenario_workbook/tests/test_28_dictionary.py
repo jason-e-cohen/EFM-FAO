@@ -26,8 +26,9 @@ from sw import build, cells as cells_mod, config, contract, dictionary as DD, la
 from sw import workbook as wbmod  # noqa: E402
 
 MAP_KEYS = {"tuition_by_cohort", "tuition_increase_by_year", "tuition_by_year_usd", "merit_actual_by_cohort",
-            "aba_509_by_cohort"}
-BLOCK_KEYS = {"generator", "test4", "reproduce", "aba_509_by_cohort"}   # a row for the block and for its keys
+            "aba_509_by_cohort", "client_reported_by_cohort"}
+BLOCK_KEYS = {"generator", "test4", "reproduce", "aba_509_by_cohort", "continuing",
+              "client_reported_by_cohort"}                                  # a row for the block and for its keys
 LABEL_LOC = "sw/labels.py constant"
 STRIP_TABLES = {"tuition_whatif", "yield_strip", "pool_strip", "class_table", "pool_breakeven_m"}
 
@@ -51,6 +52,7 @@ def builds(tmp_path_factory):
                              os.path.join(ROOT, "config", "scenarios_synthetic.yaml"), str(out / "live"), seed=101)
     rep, _ = reproduce.build_synthetic(str(out / "repro"), 101)
     return {"live": openpyxl.load_workbook(live, data_only=False), "repro": openpyxl.load_workbook(rep, data_only=False),
+            "live_vals": openpyxl.load_workbook(live, data_only=True),        # cached text of formula notes (R51-01)
             "live_info": info}
 
 
@@ -153,6 +155,8 @@ def config_universe():
             keys |= {f"{k}.{kk}" for kk in v}
     keys |= {f"reproduce.{k}" for k in config.REPRODUCE_KEYS}
     keys |= {f"aba_509_by_cohort.{k}" for k in config.ABA_509_KEYS}
+    keys |= {f"continuing.{k}" for k in config.CONTINUING_KEYS}                      # [v0.6.6, BR-4]
+    keys |= {f"client_reported_by_cohort.{k}" for k in config.CLIENT_REPORTED_KEYS}  # [v0.6.6, BR-9]
     keys |= {"score.percentile_targets.q", "score.percentile_targets.t", "score.median_thresholds",
              "class.supported_range", "class.reject_range"}
     keys |= {f"risk.sensitivity_slopes.{c}" for c in ("low", "middle", "high")}
@@ -309,8 +313,9 @@ def test_client_text_equals_the_dictionary(rows, builds):
         rr = next(r for r in range(1, 40) if lv.cell(r, 2).value == f)
         assert lv.cell(rr, 1).value == DD.label(rid_), f
     plain = list(printed) + list(defs) + list(defs.values())
-    plain += [ov.cell(r, c).value for r in range(1, ov.max_row + 1) for c in (1, 2)
-              if isinstance(ov.cell(r, c).value, str)]
+    ovv = builds["live_vals"]["Overview"]                       # R51-01: the note is a formula; its cached text
+    plain += [ovv.cell(r, c).value for r in range(1, ovv.max_row + 1) for c in (1, 2)
+              if isinstance(ovv.cell(r, c).value, str)]
     plain += [m["title"] for m in builds["live_info"]["layout"]["chart_meta"]]
     bad = [(t, B.code_hits(t), B.rid_hits(t), B.key_hits(t, tokens)) for t in plain
            if B.code_hits(t) or B.rid_hits(t) or B.key_hits(t, tokens)]

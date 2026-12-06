@@ -18,7 +18,7 @@ def test_closed_form_vs_simulation(syn_cfg, worlds, report_dir):
     t4 = cfg["test4"]
     tol = t4["tolerance"]
     draws = t4["draws"]
-    band = cfg["class"]["band"]
+    band = 3                                            # [v0.6.6, BR-1] a symmetric range around each cap value
     rows = []
     worst = {}
     for seed, cells in worlds.items():
@@ -35,10 +35,16 @@ def test_closed_form_vs_simulation(syn_cfg, worlds, report_dir):
         cls, ntr = sim["class"], sim["ntr"] - lc.specialty
         checks = []
         for cap in (cfg["class"]["cap"], round(M) - 10, round(M), round(M) + 10):
-            cf = risk.cf_class(A, y, s, cap, cap, band)
+            cf = risk.cf_class(A, y, s, cap, cap - band, cap + band)
             checks.append((f"p_class_over_{cap}", cf["p_class_over_cap"], float((cls > cap).mean())))
             checks.append((f"p_class_within_{band}_of_{cap}", cf["p_class_in_band"],
                            float((np.abs(cls - cap) <= band).mean())))
+            checks.append((f"p_class_below_{cap - band}", cf["p_class_below_range"],      # [v0.6.6, N7]
+                           float((cls < cap - band).mean())))
+        lo_r, hi_r = cfg["class"]["range"]                    # the config's acceptable range
+        cf = risk.cf_class(A, y, s, cfg["class"]["cap"], lo_r, hi_r)
+        checks.append(("p_class_in_range", cf["p_class_in_band"], float(((cls >= lo_r) & (cls <= hi_r)).mean())))
+        checks.append(("p_class_below_range", cf["p_class_below_range"], float((cls < lo_r).mean())))
         for z in (-1.0, 0.0, 1.0):
             tgt = n["ntr_mean"] + z * n["ntr_sd"]
             cf = risk.cf_ntr(A, y, lc.w, s, lc.specialty, tgt)["p_ntr_y1_ge_target"]

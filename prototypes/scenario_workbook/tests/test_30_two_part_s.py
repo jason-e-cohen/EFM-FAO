@@ -125,7 +125,7 @@ def test_every_variance_uses_the_total_s(syn_cfg, worlds, seed):
     # yield strip and pool strip
     ys = strip.yield_strip(lc)
     for d, row in zip(cfg["risk"]["yield_shift_grid"], ys["yield_strip"]):
-        cf = risk.cf_class(A, y + d / 100, s, sc.class_cap, sc.class_target, cfg["class"]["band"])
+        cf = risk.cf_class(A, y + d / 100, s, sc.class_cap, *cfg["class"]["range"])
         assert row["p_class_over_cap"] == pytest.approx(cf["p_class_over_cap"], abs=1e-14)
     ps = strip.pool_strip(cells, cfg, sc, base)
     row1 = next(r for r in ps["pool_strip"] if r["pool_multiplier"] == 1.2)
@@ -235,3 +235,11 @@ def test_excel_follows_an_edit_to_history(main_wb, lo_profile):
     hdr = " ".join(str(got["Summary"].cell(3, c).value) for c in range(1, 6))
     assert risk.shock_text(run.cfg, cells) in hdr
     assert risk.shock_text(run.cfg, run.cells) not in hdr
+    # R51-01 [v0.6.6, PD-1]: every printed copy follows (Overview, every Summary section note, Notes on method, the
+    # narratives, the Charts notes): each is a formula on the Summary label cell
+    copies = lay["shock_copies"]
+    assert len(copies) >= 15 and {c[0] for c in copies} >= {"Summary", "Overview", "Charts"}
+    new_t, old_t = risk.shock_text(run.cfg, cells), risk.shock_text(run.cfg, run.cells)
+    for sh, r, c in copies:
+        v = str(got[sh].cell(r + 1, c + 1).value)
+        assert new_t in v and old_t not in v, (sh, r, c, v[:120])

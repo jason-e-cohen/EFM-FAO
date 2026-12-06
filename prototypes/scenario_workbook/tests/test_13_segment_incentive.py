@@ -6,6 +6,7 @@
   cell by cell; C_any <= C; C_any equals the cell-level sum (cells where the cap binds and cells below
   bonus_min_score included).
 - The validity flag turns "not valid" when any other lever differs.
+- [v0.6.6, N34] Additional students, paid-anyway dollars and the paid-anyway share under every case.
 """
 import json
 import math
@@ -110,6 +111,48 @@ def test_incentive_decomposition(toy, min_score):
         assert not pop[i4] and ls.incentive[i4] == 0.0
     assert blk["incentive_valid"] == labels.INCENTIVE_VALID
     assert labels.RESPONSE_LABEL in blk["labels"]
+
+
+def test_incentive_figures_by_case(toy, syn_cfg, worlds):
+    """[v0.6.6, N34; methodology F21] Additional students, paid-anyway dollars and the paid-anyway share under the less,
+    middle and more responsive cases: each case's figures from that case's own parent and child Ledgers, cell by cell;
+    the contract carries all three (rows cases, columns scenarios); the share in [0, 1]; and the cases differ, because the
+    incentive's yield response depends on the case."""
+    from sw import build, contract as K
+    cfg, cells, base = toy
+    p, s = _incentive_pair(cfg, cells)
+    seen = {}
+    for k in ("low", "middle", "high"):
+        lp, ls = L.evaluate(cells, cfg, p, base, k), L.evaluate(cells, cfg, s, base, k)
+        blk = L.incentive(ls, lp)
+        pop = ls.incentive > 0
+        dE = float((ls.enrolled - lp.enrolled)[pop].sum())
+        C = float((ls.enrolled * ls.incentive)[pop].sum())
+        Ca = float((np.minimum(lp.enrolled, ls.enrolled) * ls.incentive)[pop].sum())
+        assert blk["additional_enrollees"] == pytest.approx(dE, abs=1e-12)
+        assert blk["incentive_paid_anyway"] == pytest.approx(Ca, abs=1e-9)
+        assert blk["incentive_paid_anyway_share"] == pytest.approx(Ca / C, abs=1e-12)
+        assert 0.0 <= blk["incentive_paid_anyway_share"] <= 1.0
+        seen[k] = (dE, Ca)
+    assert seen["low"][0] < seen["middle"][0] < seen["high"][0]             # more responsive: more additional students
+    # the contract carries every case, and the workbook's case rows read those cells (test 3 compares the values)
+    cells2 = worlds[syn_cfg["generator"]["seeds"][0]]
+    import os
+    import yaml
+    from conftest import ROOT
+    specs = yaml.safe_load(open(os.path.join(ROOT, "config", "scenarios_synthetic.yaml")))["scenarios"]
+    run = build.make_run(syn_cfg, cells2, build.scenarios_from_specs(specs, cells2, syn_cfg), {"build_id": "t13"})
+    vals = K.compute(run)
+    dump = K.dump(run, vals)
+    for name in ("additional_enrollees", "incentive_paid_anyway", "incentive_paid_anyway_share"):
+        rn = K.range_name(name, "INC")
+        for i, k in enumerate(("low", "middle", "high")):
+            for j, sc in enumerate(run.scenarios):
+                v = vals["sk"][(sc.name, k)][name]
+                assert dump[rn][i][j] == v
+                if run.parents[sc.name] is not None:
+                    blk = L.incentive(run.lcs[sc.name][k], run.lcs[run.parents[sc.name].name][k])
+                    assert v == pytest.approx(blk[name], abs=1e-12)
 
 
 CHANGES = {

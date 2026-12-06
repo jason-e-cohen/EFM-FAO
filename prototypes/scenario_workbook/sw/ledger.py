@@ -293,6 +293,47 @@ def aba509_reconciliation(cells, cfg):
     return out
 
 
+CLIENT_REPORTED_QUANTILES = ((0.10, "p10", "10th"), (0.25, "p25", "25th"), (0.50, "p50", "50th"),
+                             (0.75, "p75", "75th"))
+
+
+def client_reported_reconciliation(cells, cfg):
+    """[v0.6.6, BR-9] Client-reported score percentiles (`client_reported_by_cohort`: score_p10, p25, p50, p75, any
+    subset; labeled "client-reported (preliminary)") against the history cell data, as the 509 quartile rows are
+    checked: the range of band values the band shares allow for the q-th percentile of enrollees with a score; a reported
+    figure inside it is "consistent". Report only, never asserted. Returns a list of dicts (cohort, rows, summary) for
+    every history cohort; a cohort with no figures reads "not run"."""
+    cr = cfg.get("client_reported_by_cohort") or {}
+    sb = sorted(float(b) for b in cfg["score"]["bands"])
+    name = cfg["score"]["measure"]
+    out = []
+    for j, y in enumerate(cells.cohorts):
+        e = cells.enrolled[:, j]
+        fig = cr.get(int(y)) or {}
+        sc = cells.score_lo
+        counts = [float(e[cells.scored & (sc == b)].sum()) for b in sb]
+        rows = []
+        for q, key, qlab in CLIENT_REPORTED_QUANTILES:
+            v = fig.get(f"score_{key}")
+            kk = _band_range(sb, counts, q)
+            txt = "" if kk is None else _range_text(sb, kk[0], kk[1], lambda x: f"{x:g}")
+            if v is None or kk is None:
+                verdict = labels.ABA509_NOT_GIVEN
+            else:
+                top = sb[kk[1] + 1] if kk[1] + 1 < len(sb) else float("inf")
+                ok = (sb[kk[0]] <= v < top) or (kk[0] == 0 and v < top)
+                verdict = labels.ABA509_CONSISTENT if ok else labels.ABA509_INCONSISTENT
+            rows.append({"key": f"score_{key}", "label": f"{name} {qlab} percentile, {labels.CLIENT_REPORTED_TAG}",
+                         "cells": txt, "reported": v, "verdict": verdict})
+        given = [r for r in rows if r["verdict"] != labels.ABA509_NOT_GIVEN]
+        bad = [r for r in given if r["verdict"] == labels.ABA509_INCONSISTENT]
+        summary = (labels.CLIENT_REPORTED_NOT_RUN.format(y=int(y)) if not given else
+                   labels.CLIENT_REPORTED_ALL_AGREE if not bad else
+                   labels.CLIENT_REPORTED_SOME_DIFFER.format(k=len(bad), n=len(given)))
+        out.append({"cohort": int(y), "rows": rows, "summary": summary})
+    return out
+
+
 def with_rates(scen, rates, name=None):
     """Copy of a scenario with a full admit-rate column (used by the shrink path)."""
     s = copy.copy(scen)
@@ -475,6 +516,9 @@ def kpis(lc):
             out["share_at_or_above_t"][t] = at / e_scored if e_scored > 0 else 0.0
         out["enrolled_below_floor"] = float(e[scored & (s < cfg["score"]["floor"])].sum())
     cls = out["class_n"]
+    # [v0.6.6, BR-6] projected admit rate: Total projected admits / Total projected applications, all cells (a ratio of
+    # expected values; methodology Appendix F item 28); a readout, not a constraint
+    out["admit_rate_projected"] = out["admits_total"] / out["apps_total"] if out["apps_total"] > 0 else 0.0
     out["full_tuition_n"] = float(e[lc.award >= lc.tuition - 1e-6].sum())
     out["no_merit_award_n"] = float(e[lc.award <= 1e-9].sum())
     out["barbell"] = (out["full_tuition_n"] + out["no_merit_award_n"]) / cls if cls > 0 else 0.0
@@ -591,6 +635,8 @@ def segment(lc, goal=None):
     sd_cfg = segment_def(cfg, active_segment(cfg, lc.scenario))
     if sd_cfg["share_source"] == "assumed":
         lab.append(labels.SEGMENT_SHARE_LABEL)
+    elif sd_cfg["share_source"] == "client_counts":
+        lab.append(labels.SEGMENT_ALLOCATED_LABEL)                 # [v0.6.6, BR-8]
     lab += risk.shock_labels(cfg, lc.cells)
     out["labels"] = lab
     return out

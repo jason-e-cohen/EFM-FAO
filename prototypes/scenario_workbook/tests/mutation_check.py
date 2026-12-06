@@ -71,7 +71,8 @@ SLOW_LAST = ["test_13_segment_incentive.py", "test_05_shape.py", "test_04_cf_vs_
 EXCEL_TESTS = ["test_03_excel_equals_python.py", "test_06_reproduce.py", "test_07_guardrails.py", "test_08_levers.py",
                "test_10_render.py",
                "test_09_reconciliation.py", "test_18_v06_blocks.py", "test_23_above_floor.py",
-               "test_26_marker_excel.py", "test_27_fix_pass.py", "test_29_charts.py", "test_30_two_part_s.py"]
+               "test_26_marker_excel.py", "test_27_fix_pass.py", "test_29_charts.py", "test_30_two_part_s.py",
+               "test_32_pd1.py"]
 DESELECT = []          # node-id prefixes passed to pytest --deselect (set from the command line)
 
 # (id, source, file, old, new, description). `old` must occur exactly once in the file.
@@ -1223,6 +1224,25 @@ EXCEL_MUTANTS = [
     ("E172", "P5.1", "sw/lo.py", "    ws.repeat_rows(2)", "    ws.repeat_rows(3)",
      "Render: the Overview repeats its first section title, not its heading row"),
 ]
+
+# PD-1 [v0.6.6, spec 0D]: its mutants, and earlier mutants retargeted with the same intent where PD-1 rewrote their
+# target text (tests/mutants_pd1.py; each retargeted description says what changed)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from mutants_pd1 import PD1_EXCEL_MUTANTS, PD1_MUTANTS, RETARGETED  # noqa: E402
+
+
+def _retarget(lst):
+    out = []
+    for m in lst:
+        if m[0] in RETARGETED:
+            o, n, note = RETARGETED[m[0]]
+            m = (m[0], m[1], m[2], o, n, f"{m[5]} [retargeted in PD-1: {note}]")
+        out.append(m)
+    return out
+
+
+MUTANTS = _retarget(MUTANTS) + PD1_MUTANTS
+EXCEL_MUTANTS = _retarget(EXCEL_MUTANTS) + PD1_EXCEL_MUTANTS
 
 # Survivors accepted because they cannot change any result on valid input: id -> reason. Empty unless a run shows
 # a survivor that meets that bar.

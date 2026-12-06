@@ -22,7 +22,7 @@ REQUIRED = [
     "tuition_by_cohort", "tuition_base", "tuition_rounding_usd",
     "score.measure", "score.bands", "score.pool_threshold", "score.floor",
     "gpa.measure", "gpa.hi_at_or_above", "gpa.classes", "gpa.median_threshold",
-    "class.cap", "class.target", "class.band", "class.what_if",
+    "class.cap", "class.target", "class.what_if",
     "need.total", "need.reference_class",
     "risk.common_shock_sd", "risk.shock_source", "risk.shock_corr_above_below", "risk.sensitivity_slopes",
     "risk.yield_floor", "risk.yield_cap", "risk.yield_shift_grid", "risk.pool_grid", "risk.tuition_grid",
@@ -45,7 +45,8 @@ DEFAULTS = {
     "tuition_increase_by_year": {},               # [v0.6.3, BM-2] optional when tuition_by_year_usd covers the years
     "tuition_by_year_usd": {},                    # [v0.6.3, BM-2] takes precedence over tuition_increase_by_year
     "ntr_goal_basis": "entering_y1",              # [v0.6.3, BM-4] entering_y1 or all_jd
-    "continuing_ntr_usd": None,                   # [v0.6.3, BM-4] required under all_jd
+    "continuing": None,                           # [v0.6.6, BR-4] {paying_count, awards_usd}; required under all_jd
+    "client_reported_by_cohort": None,            # [v0.6.6, BR-9] optional client-reported percentiles (report only)
     "mode": "live",                               # live or reproduce (spec section 9); reproduce builds come from
                                                   # sw/reproduce.py, which sets it
     "reproduce": None,                            # reproduce-mode settings (spec section 9; DECISIONS Nov 18)
@@ -57,6 +58,8 @@ DEFAULTS = {
 REPRODUCE_KEYS = {"tuition_increase_pct", "unscored_in_median", "round_apps_after_pool"}
 ABA_509_KEYS = ("first_year_class", "without_score", "without_gpa", "score_p25", "score_p50", "score_p75",
                 "gpa_p25", "gpa_p50", "gpa_p75")
+CLIENT_REPORTED_KEYS = ("score_p10", "score_p25", "score_p50", "score_p75")     # [v0.6.6, BR-9]
+CONTINUING_KEYS = ("paying_count", "awards_usd")                                # [v0.6.6, BR-4]
 
 SHOCK_SOURCES = ("illustrative", "public", "client")
 PROTECT_SEGMENT = ("below_threshold", "above_floor", "none")     # [v0.6.3, BM-5]
@@ -94,10 +97,22 @@ def round_to(x, unit):
     return unit * float(excel_round0(x / unit))
 
 
-def load(path):
+def load(path, local=None):
+    """Load and validate a config; `local` (optional path) is deep-merged over it first [v0.6.6, BR-10]."""
+    return validate(merged_raw(path, local))
+
+
+def merged_raw(path, local=None):
     with open(path) as f:
         raw = yaml.safe_load(f)
-    return validate(raw)
+    if local is not None:
+        check_local_config_path(local)
+        with open(local) as f:
+            loc = yaml.safe_load(f) or {}
+        if not isinstance(loc, dict):
+            raise ConfigError("the local config must be a mapping")
+        raw = deep_merge(raw, loc)
+    return raw
 
 
 def validate(raw):
@@ -187,12 +202,24 @@ def validate(raw):
             out[int(y)] = {k: (None if v is None else float(v)) for k, v in row.items()}
         cfg["aba_509_by_cohort"] = out
 
+    cr = cfg["client_reported_by_cohort"]                     # [v0.6.6, BR-9] report only, like aba_509_by_cohort
+    if cr is not None:
+        out = {}
+        for y, row in cr.items():
+            if int(y) not in cyc["history"]:
+                raise ConfigError(f"client_reported_by_cohort: {y} is not a history cohort")
+            if not isinstance(row, dict) or set(row) - set(CLIENT_REPORTED_KEYS):
+                raise ConfigError(f"client_reported_by_cohort {y}: allowed keys are {list(CLIENT_REPORTED_KEYS)}")
+            out[int(y)] = {k: (None if v is None else float(v)) for k, v in row.items()}
+        cfg["client_reported_by_cohort"] = out
+
     # class
     cl = cfg["class"]
     cap = float(cl["cap"])
     cl.setdefault("supported_range", [0.7 * cap, cap])
     cl.setdefault("reject_range", [0.6 * cap, 1.1 * cap])
     check_class_target(cfg, cl["target"], cap)
+    _class_range(cl)
 
     # risk
     rk = cfg["risk"]
@@ -233,14 +260,25 @@ def validate(raw):
     if cfg["trim"]["protect_segment"] not in PROTECT_SEGMENT:
         raise ConfigError(f"trim.protect_segment must be one of {PROTECT_SEGMENT}")
 
-    # NTR goal basis [v0.6.3, BM-4]
+    # NTR goal basis [v0.6.3, BM-4]; continuing revenue derived from two client inputs [v0.6.6, BR-4]
     if cfg["ntr_goal_basis"] not in NTR_GOAL_BASES:
         raise ConfigError(f"ntr_goal_basis must be one of {NTR_GOAL_BASES}")
-    if cfg["continuing_ntr_usd"] is not None:
-        cfg["continuing_ntr_usd"] = float(cfg["continuing_ntr_usd"])
-    if cfg["ntr_goal_basis"] == "all_jd" and cfg["continuing_ntr_usd"] is None:
-        raise ConfigError("ntr_goal_basis all_jd needs continuing_ntr_usd (continuing-student net tuition, "
-                          "client-supplied)")
+    if "continuing_ntr_usd" in cfg:
+        raise ConfigError("continuing_ntr_usd is no longer accepted: continuing-student revenue is derived from "
+                          "continuing.paying_count and continuing.awards_usd (paying count x the scenario's tuition, "
+                          "less their awards)")
+    cont = cfg["continuing"]
+    if cont is not None:
+        if not isinstance(cont, dict) or set(cont) - set(CONTINUING_KEYS):
+            raise ConfigError(f"continuing: allowed keys are {list(CONTINUING_KEYS)}")
+        cont = {k: (None if cont.get(k) is None else float(cont[k])) for k in CONTINUING_KEYS}
+        for k, v in cont.items():
+            if v is not None and v < 0:
+                raise ConfigError(f"continuing.{k} must not be negative")
+        cfg["continuing"] = cont
+    if cfg["ntr_goal_basis"] == "all_jd" and (cont is None or any(cont[k] is None for k in CONTINUING_KEYS)):
+        raise ConfigError("ntr_goal_basis all_jd needs continuing.paying_count and continuing.awards_usd "
+                          "(continuing students without a full-tuition award, and their total awards; client-supplied)")
 
     # pool growth to date [v0.6.3, BM-6]: the as-of date is text on Inputs (ISO date when YAML gives a date)
     if cfg["pool_ytd_as_of"] is not None:
@@ -307,14 +345,15 @@ def pct_lattice_n(q):
     raise ConfigError(f"q = {q!r} has more than two decimals")
 
 
-def ntr_target_effective(cfg, target=None):
+def ntr_target_effective(cfg, tuition, target=None):
     """The target every ntr_target figure reads [v0.6.3, BM-4]: ntr_target under entering_y1; under all_jd (ntr_target
-    is the total JD goal) ntr_target - continuing_ntr_usd. None when no target is set."""
+    is the total JD goal) ntr_target less continuing-student net tuition at the scenario's plan-year tuition
+    [v0.6.6, BR-4]. None when no target is set."""
     target = cfg.get("ntr_target") if target is None else target
     if target is None:
         return None
     if cfg.get("ntr_goal_basis", "entering_y1") == "all_jd":
-        return float(target) - float(cfg["continuing_ntr_usd"])
+        return float(target) - continuing_ntr(cfg, tuition)
     return float(target)
 
 
@@ -332,6 +371,93 @@ def check_class_target(cfg, target, cap):
     if not slo <= target <= shi:
         return labels.CLASS_TARGET_NOTICE.format(target=f"{target:g}", lo=f"{slo:g}", hi=f"{shi:g}")
     return None
+
+
+def _class_range(cl):
+    """[v0.6.6, BR-1] class.range [lo, hi], the client's acceptable class; a legacy class.band loads as [target - band,
+    target + band]. lo <= target <= hi <= cap. Optional class.plausible_range [lo, hi] (display text only; N7): lo < hi.
+    """
+    if "range" in cl and cl["range"] is not None:
+        if "band" in cl and cl["band"] is not None:
+            raise ConfigError("give class.range or the legacy class.band, not both")
+        rg = cl["range"]
+    elif cl.get("band") is not None:
+        t, b = float(cl["target"]), float(cl["band"])
+        rg = [t - b, t + b]
+    else:
+        raise ConfigError("missing required config values: class.range (or the legacy class.band)")
+    cl.pop("band", None)
+    if not isinstance(rg, (list, tuple)) or len(rg) != 2:
+        raise ConfigError("class.range must be [lo, hi]")
+    lo, hi = float(rg[0]), float(rg[1])
+    if not lo <= float(cl["target"]) <= hi <= float(cl["cap"]):
+        raise ConfigError(f"class.range [{lo:g}, {hi:g}]: needs lo <= class.target ({float(cl['target']):g}) <= hi <= "
+                          f"class.cap ({float(cl['cap']):g})")
+    cl["range"] = [lo, hi]
+    pr = cl.get("plausible_range")
+    if pr is not None:
+        if not isinstance(pr, (list, tuple)) or len(pr) != 2 or not float(pr[0]) < float(pr[1]):
+            raise ConfigError("class.plausible_range must be [lo, hi] with lo < hi (display only)")
+        cl["plausible_range"] = [float(pr[0]), float(pr[1])]
+    else:
+        cl["plausible_range"] = None
+
+
+def class_range(cfg):
+    """(lo, hi) of class.range [v0.6.6, BR-1]."""
+    lo, hi = cfg["class"]["range"]
+    return float(lo), float(hi)
+
+
+def continuing_ntr(cfg, tuition):
+    """[v0.6.6, BR-4] Continuing-student net tuition at plan-year tuition T: paying_count x T - awards_usd (continuing
+    students with a full-tuition award contribute zero at any tuition). None unless ntr_goal_basis is all_jd."""
+    if cfg.get("ntr_goal_basis", "entering_y1") != "all_jd":
+        return None
+    c = cfg["continuing"]
+    return float(c["paying_count"]) * float(tuition) - float(c["awards_usd"])
+
+
+def repo_root(start=None):
+    """The git repository that holds the prototype (the nearest directory up from `start` with a .git entry), or
+    None."""
+    import os
+    d = os.path.realpath(start or os.path.dirname(os.path.abspath(__file__)))
+    while True:
+        if os.path.exists(os.path.join(d, ".git")):
+            return d
+        up = os.path.dirname(d)
+        if up == d:
+            return None
+        d = up
+
+
+def inside_repo(path):
+    """True when `path` (resolved) lies inside the repository [v0.6.6, BR-10]."""
+    import os
+    root = repo_root()
+    if root is None:
+        return False
+    p = os.path.realpath(os.path.abspath(path))
+    return p == root or p.startswith(root + os.sep)
+
+
+def check_local_config_path(path):
+    """[v0.6.6, BR-10] A local config holds values taken from client files; it must live outside the repository."""
+    if inside_repo(path):
+        raise ConfigError(f"--config-local {path}: the local config must be outside the repository (client values "
+                          "never enter git)")
+
+
+def deep_merge(base, local):
+    """[v0.6.6, BR-10] local over base: mappings merge key by key; lists and scalars replace."""
+    out = copy.deepcopy(base)
+    for k, v in (local or {}).items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = deep_merge(out[k], v)
+        else:
+            out[k] = copy.deepcopy(v)
+    return out
 
 
 def plan_increase_pct(cfg, plan_year):

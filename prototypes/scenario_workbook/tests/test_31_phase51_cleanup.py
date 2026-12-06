@@ -32,7 +32,8 @@ def built(tmp_path_factory):
     out = tmp_path_factory.mktemp("p51")
     path, info = build.build(os.path.join(ROOT, "config", "synthetic.yaml"), "synthetic",
                              os.path.join(ROOT, "config", "scenarios_synthetic.yaml"), str(out), seed=101)
-    return {"path": path, "info": info, "wb": openpyxl.load_workbook(path)}
+    return {"path": path, "info": info, "wb": openpyxl.load_workbook(path),
+            "vals": openpyxl.load_workbook(path, data_only=True)}          # cached values (R51-01 notes are formulas)
 
 
 # 1 ---------------------------------------------------------------------------------------------------------------
@@ -60,7 +61,7 @@ def test_inputs_labels_and_notes_are_plain(built):
 # 2 ---------------------------------------------------------------------------------------------------------------
 
 def test_overview_and_notes_state_the_conventions(built):
-    ov = built["wb"]["Overview"]
+    ov = built["vals"]["Overview"]
     note = ov.cell(2, 1).value
     lines = note.split("\n")
     for key in ("overview_case_line", "convention_mean", "convention_projected"):

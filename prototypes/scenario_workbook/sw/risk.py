@@ -14,7 +14,7 @@ from scipy.special import ndtr as Phi
 from scipy.stats import binom
 
 from . import labels
-from .config import ConfigError, ntr_target_effective, pct_lattice_n
+from .config import ConfigError, class_range, ntr_target_effective, pct_lattice_n
 
 Z90 = 1.645
 
@@ -22,7 +22,9 @@ Z90 = 1.645
 # ---------------------------------------------------------------------------------------------------------------
 # Closed forms on arrays (used by the ledger outputs, the strips and the tests)
 
-def cf_class(A, y, s, cap, target, band):
+def cf_class(A, y, s, cap, lo, hi):
+    """Class distribution: mean, sd, likely range (90%), P(class > cap), P(lo <= class <= hi) (the acceptable range,
+    continuity-corrected; [v0.6.6, BR-1]) and P(class < lo) ([v0.6.6, N7])."""
     mu = A * y
     M = float(mu.sum())
     V = float((A * y * (1 - y)).sum() + s * s * M * M)
@@ -33,7 +35,8 @@ def cf_class(A, y, s, cap, target, band):
         "class_lo90": max(0.0, M - Z90 * math.sqrt(max(V, 0.0))),
         "class_hi90": M + Z90 * math.sqrt(max(V, 0.0)),
         "p_class_over_cap": float(1 - Phi((cap + 0.5 - M) / sd)),
-        "p_class_in_band": float(Phi((target + band + 0.5 - M) / sd) - Phi((target - band - 0.5 - M) / sd)),
+        "p_class_in_band": float(Phi((hi + 0.5 - M) / sd) - Phi((lo - 0.5 - M) / sd)),
+        "p_class_below_range": float(Phi((lo - 0.5 - M) / sd)),
     }
 
 
@@ -110,14 +113,15 @@ def _shock_labels(lc):
 
 
 def class_dist(lc):
-    r = cf_class(lc.admits, lc.yld, _s(lc), lc.scenario.class_cap, lc.scenario.class_target, lc.cfg["class"]["band"])
+    r = cf_class(lc.admits, lc.yld, _s(lc), lc.scenario.class_cap, *class_range(lc.cfg))
     return {k: r[k] for k in ("class_mean", "class_sd", "class_lo90", "class_hi90")} | {"labels": _shock_labels(lc)}
 
 
 def class_probs(lc):
-    r = cf_class(lc.admits, lc.yld, _s(lc), lc.scenario.class_cap, lc.scenario.class_target, lc.cfg["class"]["band"])
+    """P(class > cap), P(class in the acceptable range) and P(class below the range floor) [v0.6.6, BR-1, N7]."""
+    r = cf_class(lc.admits, lc.yld, _s(lc), lc.scenario.class_cap, *class_range(lc.cfg))
     return {"p_class_over_cap": r["p_class_over_cap"], "p_class_in_band": r["p_class_in_band"],
-            "labels": _shock_labels(lc)}
+            "p_class_below_range": r["p_class_below_range"], "labels": _shock_labels(lc)}
 
 
 def median_signs(cells, cfg, measure, t):
@@ -231,8 +235,9 @@ def pct_band(lc, q):
 
 def ntr(lc, target=None):
     """NTR distribution and P(ntr_y1 >= target). The target defaults to the effective ntr_target: under ntr_goal_basis
-    all_jd, ntr_target - continuing_ntr_usd [v0.6.3, BM-4]. An explicit target is used as given."""
-    target = ntr_target_effective(lc.cfg) if target is None else target
+    all_jd, ntr_target less continuing revenue at the scenario's tuition [v0.6.3, BM-4; v0.6.6, BR-4]. An explicit
+    target is used as given."""
+    target = ntr_target_effective(lc.cfg, lc.tuition) if target is None else target
     r = cf_ntr(lc.admits, lc.yld, lc.w, _s(lc), lc.ntr_const, target)
     r["labels"] = _shock_labels(lc) + [labels.RESPONSE_LABEL]
     return r
@@ -303,12 +308,13 @@ def exact_pmf(A, y, weights, s, groups=None, rho=1.0, nodes=20):
     return np.arange(lo, hi + 1), total
 
 
-def exact_class(A, y, s, cap, target, band, nodes=20):
+def exact_class(A, y, s, cap, lo, hi, nodes=20):
     vals, pmf = exact_pmf(A, y, np.ones(len(A), int), s, nodes=nodes)
     return {
         "class_mean": float((vals * pmf).sum()),
         "p_class_over_cap": float(pmf[vals > cap].sum()),
-        "p_class_in_band": float(pmf[(vals >= target - band) & (vals <= target + band)].sum()),
+        "p_class_in_band": float(pmf[(vals >= lo) & (vals <= hi)].sum()),
+        "p_class_below_range": float(pmf[vals < lo].sum()),
     }
 
 

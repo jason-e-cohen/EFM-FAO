@@ -199,9 +199,9 @@ def test_percentile_shares_and_cap_probability_along_the_walk(syn_cfg, worlds):
                 continue
             rates = row["rates"]
             lcN = L.evaluate(cells, cfg, L.with_rates(sc, rates), base, "middle")
-            cf = risk.cf_class(lcN.admits, lcN.yld, risk.total_s(cfg, cells), sc.class_cap, sc.class_target,
-                               cfg["class"]["band"])
+            cf = risk.cf_class(lcN.admits, lcN.yld, risk.total_s(cfg, cells), sc.class_cap, *cfg["class"]["range"])
             assert row["p_class_over_cap"] == pytest.approx(cf["p_class_over_cap"], abs=1e-12), (seed, row["N"])
+            assert row["p_class_below_range"] == pytest.approx(cf["p_class_below_range"], abs=1e-12)   # [v0.6.6, N7]
             for q, t in risk.pct_targets(cfg):
                 pc = risk.pct(lcN, q, t)
                 assert row["pct"][(q, t)]["margin"] == pytest.approx(pc["margin_q_t"], abs=1e-9)

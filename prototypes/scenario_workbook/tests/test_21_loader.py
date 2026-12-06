@@ -108,14 +108,28 @@ def test_pct_lattice_n():
 
 
 def test_all_jd_needs_continuing(raw):
-    with pytest.raises(ConfigError, match="continuing_ntr_usd"):
+    """[v0.6.6, BR-4] all_jd needs both continuing inputs; continuing_ntr_usd is rejected with a message naming them;
+    the effective target is the goal less paying_count x T - awards_usd at the tuition given."""
+    with pytest.raises(ConfigError, match="continuing.paying_count and continuing.awards_usd"):
         config.validate(_with(raw, ntr_goal_basis="all_jd"))
+    with pytest.raises(ConfigError, match="continuing.paying_count and continuing.awards_usd"):
+        config.validate(_with(raw, ntr_goal_basis="all_jd", continuing={"paying_count": 100}))
     with pytest.raises(ConfigError, match="ntr_goal_basis"):
         config.validate(_with(raw, ntr_goal_basis="total"))
-    cfg = config.validate(_with(raw, ntr_goal_basis="all_jd", continuing_ntr_usd=1_000_000))
-    assert config.ntr_target_effective(cfg) == raw["ntr_target"] - 1_000_000
-    assert config.ntr_target_effective(config.validate(raw)) == raw["ntr_target"]
-    assert config.ntr_target_effective(config.validate(_with(raw, ntr_target=None))) is None
+    for basis in ("all_jd", "entering_y1"):
+        with pytest.raises(ConfigError, match="continuing.paying_count and continuing.awards_usd"):
+            config.validate(_with(raw, ntr_goal_basis=basis, continuing_ntr_usd=1_000_000))
+    with pytest.raises(ConfigError, match="continuing"):
+        config.validate(_with(raw, continuing={"paying_count": 1, "awards": 2}))
+    with pytest.raises(ConfigError, match="negative"):
+        config.validate(_with(raw, continuing={"paying_count": -1, "awards_usd": 0}))
+    cfg = config.validate(_with(raw, ntr_goal_basis="all_jd", continuing={"paying_count": 200, "awards_usd": 3e6}))
+    assert config.continuing_ntr(cfg, 60_000) == 200 * 60_000 - 3e6
+    assert config.ntr_target_effective(cfg, 60_000) == raw["ntr_target"] - (200 * 60_000 - 3e6)
+    assert config.ntr_target_effective(cfg, 61_000) == raw["ntr_target"] - (200 * 61_000 - 3e6)
+    assert config.continuing_ntr(config.validate(raw), 60_000) is None
+    assert config.ntr_target_effective(config.validate(raw), 60_000) == raw["ntr_target"]
+    assert config.ntr_target_effective(config.validate(_with(raw, ntr_target=None)), 60_000) is None
 
 
 def test_tuition_by_year_usd_precedence_and_round_trip(raw):
@@ -202,10 +216,21 @@ def test_reproduce_config_drops_tuition_in_dollars(raw):
 
 
 def test_richmond_config_carries_the_v063_values():
-    """Section 0A item A9 (read as YAML; the config still waits for the published tuition, test 0)."""
+    """Section 0A item A9 as amended by 0D (BR-1, BR-2, N24, N31; read as YAML; the config still waits for the
+    published tuition, test 0). [v0.6.6, BR-10] No value from Richmond's files: no continuing inputs, no goal, no
+    growth to date and no client-reported figures in the committed config."""
     with open(os.path.join(ROOT, "config", "richmond.yaml")) as f:
         r = yaml.safe_load(f)
-    assert [(p["q"], p["t"]) for p in r["score"]["percentile_targets"]] == [(0.5, 166), (0.5, 165), (0.25, 158)]
+    assert [(p["q"], p["t"]) for p in r["score"]["percentile_targets"]] == [(0.5, 166), (0.5, 165), (0.25, 161),
+                                                                           (0.1, 158), (0.75, 167)]
+    assert r["class"]["cap"] == 150 and r["class"]["target"] == 140 and r["class"]["range"] == [130, 148]
+    assert r["class"]["supported_range"] == [100, 150] and {145, 150} <= set(r["class"]["what_if"])
+    assert "band" not in r["class"] and r["class"]["plausible_range"] == [120, 160]
+    assert r["segments"][0]["members_label"] == "New York and Pennsylvania"
+    assert r["score"]["floor"] == 154
+    for k in ("continuing", "continuing_ntr_usd", "client_reported_by_cohort"):
+        assert k not in r
+    assert r.get("ntr_target") is None and r.get("pool_ytd_growth") is None
     assert "median_thresholds" not in r["score"]
     assert r["tuition_by_year_usd"] == {2027: 63500}
     assert "tuition_increase_by_year" not in r                 # the 5.5% placeholder is retired

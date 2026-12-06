@@ -1,5 +1,9 @@
 # Richmond client config (spec section 2). Client-confidential: Richmond values live only here (spec rule 7).
 # Values are those stated in Prototype_Spec_Scenario_Workbook_v0.6.md section 2 and CLAUDE.md.
+# [v0.6.6, BR-10] This committed file holds Brandon's stated policy settings (cap, target, range, percentile targets,
+# floor) and public figures only. Anything taken from Richmond's files, and financial figures (continuing.*, ntr_target,
+# ntr_goal_basis all_jd, pool_ytd_growth, client_reported_by_cohort), go in the local config outside the repository
+# (--config-local ~/client_data/richmond/config/richmond.local.yaml), merged at build.
 #
 # PENDING (Jason): tuition_by_cohort and tuition_base are null on purpose. The only source on hand is the
 # Yellow Arrows fixture, whose cell values may not be copied into config (spec rule 3). Enter Richmond's published
@@ -29,13 +33,15 @@ score:
   bands: [170, 167, 166, 165, 161, 158, 154, 152, 0]
   pool_threshold: 165
   floor: 154
-  # [v0.6.3, BM-1] percentile targets {q, t}; t must be a band lower bound. The two medians as before; q = 0.25 at 158 is
-  # a placeholder: the nearest band bound at or below Richmond's published ABA 509 25th percentile (158 in 2024, 159 in
-  # 2025) until Brandon names the target (OD-13). q = 0.10 is unset. score.median_thresholds is derived (q = 0.5).
+  # [v0.6.3, BM-1] percentile targets {q, t}; t must be a band lower bound. [v0.6.6, BR-2] Brandon's stated targets
+  # (Nov 23; OD-13 closed Nov 30): median 166 (the goal) and 165, 25th 161, 10th 158, 75th 167. All are band lower
+  # bounds; the trim threshold stays 166 (the first q = 0.5 target). score.median_thresholds is derived (q = 0.5).
   percentile_targets:
     - {q: 0.5, t: 166}
     - {q: 0.5, t: 165}
-    - {q: 0.25, t: 158}          # placeholder, nearest band bound at or below the 509 figure; OD-13
+    - {q: 0.25, t: 161}
+    - {q: 0.10, t: 158}
+    - {q: 0.75, t: 167}
 
 gpa:
   measure: UGPA
@@ -45,21 +51,23 @@ gpa:
 
 unscored_in_median: excluded       # the ABA 509 basis (Review_Phase3_Build.md; O41); reproduce mode uses the same
 
-class:
-  cap: 140                         # hard this cycle
-  target: 140
-  band: 4
-  what_if: [100, 105, 110, 115, 120, 125, 130, 135, 140]
-  supported_range: [100, 140]
+class:                             # [v0.6.6, BR-1] Brandon, Nov 23 (decided Nov 30)
+  cap: 150                         # the physical ceiling (N24)
+  target: 140                      # a goal, not a hard cap
+  range: [130, 148]                # the acceptable class
+  plausible_range: [120, 160]      # [v0.6.6, N7] display only: plausible outcomes for the text (Jason, Dec 3)
+  what_if: [100, 105, 110, 115, 120, 125, 130, 135, 140, 145, 150]
+  supported_range: [100, 150]
   # reject_range: product default 0.6 x cap to 1.1 x cap
 
 need:
   total: 200000
   reference_class: 140
 
-ntr_target: null
-ntr_goal_basis: entering_y1        # [v0.6.3, BM-4] all_jd needs continuing_ntr_usd from Richmond (data need)
-continuing_ntr_usd: null
+ntr_target: null                   # in the local config (BR-10)
+# [v0.6.6, BR-4] the committed basis stays entering_y1; Richmond's local config switches to all_jd with
+# continuing.paying_count, continuing.awards_usd and ntr_target when they arrive (OD-18)
+ntr_goal_basis: entering_y1
 discount_target: null              # which discount rate the Dean means is open (OD-05)
 
 risk:
@@ -96,18 +104,19 @@ evidence_tolerance_usd: 2500
 segments:
   - name: target_states
     within: {residency: out}
-    members_label: NY, PA
-    share_source: assumed          # until state-level counts arrive
+    members_label: New York and Pennsylvania      # [v0.6.6, N31]
+    share_source: assumed          # until state-level counts arrive; client_counts after prep/segment_shares.py (BR-8)
 
 trim:
   protect_segment: above_floor     # [v0.6.3, BM-5] NY/PA protected only at or above score.floor (Brandon, Nov 17)
   floor_rate: 0.0
   exempt_cells: []
 
-pool_ytd_growth: null              # [v0.6.3, BM-6] applications at or above score.pool_threshold vs the same week last cycle
+pool_ytd_growth: null              # [v0.6.3, BM-6] applications at or above score.pool_threshold vs the same week last cycle;
+                                   # BR-7: a series of all applications does not fill it (local config when counts arrive)
 pool_ytd_as_of: null
 marginal_admit_yield_slope: 0
 
-# R4-06 (Jason, Nov 19, 2026): every median and percentile figure on the Summary reads "held pending confirmation of
-# the LSAT basis (OD-14)" until Brandon says which LSAT the Yellow Arrows grid bands by.
+# R4-06 (Jason, Nov 19, 2026): every LSAT median and percentile figure on the Summary reads "held until the LSAT basis
+# is confirmed" until Brandon says which LSAT the Yellow Arrows grid bands by (OD-14). The GPA median shows (0D).
 hold_position_rows: true

@@ -437,10 +437,21 @@ def wrap_overflow(ws, maxc, nrows):
                     cell.alignment = al
 
 
-def page_setup(ws, maxc, header_row):
+PAGE_HEIGHT_PT = 468.0      # landscape Letter, 8.5 in less the default 1 in top and bottom margins
+ROW_PT = 12.75              # a row with no height set (Arial 9)
+ORPHAN_SHARE = 0.2          # [v0.6.6, PD-1] a last page holding at most this share of a page is folded back
+
+
+def section_height_pt(ws, nrows):
+    """The printed height of rows 1 .. nrows at 100%, in points."""
+    return sum((ws.row_dimensions[r].height or ROW_PT) for r in range(1, nrows + 1))
+
+
+def page_setup(ws, maxc, header_row, nrows=None):
     """Fit to one page width when that leaves the scale at MIN_SCALE or above; otherwise print at MIN_SCALE across
-    several pages with columns A:B repeated. The section's header row repeats on every page. Returns (scale, pages
-    across)."""
+    several pages with columns A:B repeated. The section's header row repeats on every page. [v0.6.6, PD-1] A section
+    printed one page across whose last page would hold only a sliver (ORPHAN_SHARE or less of a page) is fitted to one
+    page fewer, when that keeps the scale at MIN_SCALE or above. Returns (scale, pages across)."""
     import math
     from openpyxl.utils import get_column_letter
     total = sum(col_pt(ws.column_dimensions[get_column_letter(c)].width or 10) for c in range(1, maxc + 1))
@@ -452,7 +463,14 @@ def page_setup(ws, maxc, header_row):
     if fit >= MIN_SCALE:
         ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
         ws.sheet_properties.pageSetUpPr.fitToPage = True
-        return min(1.0, fit), 1
+        sc = min(1.0, fit)
+        if nrows:
+            pages = section_height_pt(ws, nrows) * sc / PAGE_HEIGHT_PT
+            full = math.floor(pages)
+            if full >= 1 and 0 < pages - full <= ORPHAN_SHARE and sc * full / pages >= MIN_SCALE:
+                ws.page_setup.fitToHeight = full
+                sc = sc * full / pages
+        return sc, 1
     ws.sheet_properties.pageSetUpPr.fitToPage = False
     ws.page_setup.scale = int(MIN_SCALE * 100)
     ws.print_title_cols = "A:B"
@@ -700,7 +718,7 @@ def _section_copy(src_ws, wb_out, shock_illustrative):
         settle_gaps(ws, maxc, nrows)
         wrap_overflow(ws, maxc, nrows)
         ws.print_area = f"A1:{ws.cell(1, maxc).column_letter}{nrows}"
-        scale, across = page_setup(ws, maxc, header_row)
+        scale, across = page_setup(ws, maxc, header_row, nrows)
         if across > 1:
             fit_heading_to_ab(ws, header_row, maxc)
         else:

@@ -126,8 +126,9 @@ def changes_parts(has_parent):
 
 
 def outcome_parts(n_score_thresholds, hold=False, floor_held=False):
-    """hold (config hold_position_rows, R4-06): each median's margin and probability are replaced by
-    labels.HOLD_POSITION. floor_held (F-1): the count below the score floor is too, when the floor is a held t."""
+    """hold (config hold_position_rows, R4-06): each score median's margin and probability are replaced by
+    labels.HOLD_POSITION; the GPA median shows [v0.6.6, 0D: the hold covers LSAT figures only]. floor_held (F-1): the
+    count below the score floor is held too, when the floor is a held t."""
     rng = labels.RANGE_OUTCOME[0].lower() + labels.RANGE_OUTCOME[1:]            # CP-2: "likely range (90%)"
     parts = ["Expected class ", ("class_mean", "d1"), f" ({rng}: ", ("class_lo90", "d1"), " to ",
              ("class_hi90", "d1"), "). "]
@@ -135,9 +136,8 @@ def outcome_parts(n_score_thresholds, hold=False, floor_held=False):
         parts += ["Median ", ("score_measure", "raw"), " ", (f"t{i}", "g"), " or higher"]
         parts += [f": {labels.HOLD_POSITION}. "] if hold else [": cushion ", (f"margin{i}", "d1"), ", chance ",
                                                               (f"p{i}", "prob"), ". "]
-    parts += ["Median GPA ", ("gpa_t", "g"), " or higher"]
-    parts += [f": {labels.HOLD_POSITION}. "] if hold else [": cushion ", ("gpa_margin", "d1"), ", chance ",
-                                                          ("gpa_p", "prob"), ". "]
+    parts += ["Median GPA ", ("gpa_t", "g"), " or higher", ": cushion ", ("gpa_margin", "d1"), ", chance ",
+              ("gpa_p", "prob"), ". "]
     parts += (["Students below ", ("floor", "g"), f": {labels.HOLD_POSITION}. "] if floor_held else
               [("below_floor", "d1"), " students below ", ("floor", "g"), ". "])
     parts += [("ft", "d1"), " students on a full-tuition award, ", ("nm", "d1"),
@@ -154,24 +154,36 @@ def outcome_parts(n_score_thresholds, hold=False, floor_held=False):
 # ---------------------------------------------------------------------------------------------------------------
 # Labels that apply (section 4), appended to the projected outcome
 
-def label_list(run, s):
+def label_list(run, s, with_shock=True):
+    """The section 4 labels that apply to the scenario's outcome. R51-01 [v0.6.6]: the variation label comes last, so
+    the Excel form can read it, with its own closing period, from the Summary label cell."""
     cfg = run.cfg
     lc = run.lcs[s.name]["middle"]
     out = [labels.RESPONSE_LABEL]
     shifts = [s.yield_shift_pts, s.yield_shift_pts_in, s.yield_shift_pts_out, s.yield_shift_pts_segment]
     if any(v not in (None, 0, 0.0) for v in shifts) or s.segment_pool_lift_pct != 0:
         out.append(labels.ASSUMPTION_LABEL)
-    out += risk.shock_labels(cfg, run.cells)
     seg = L.active_segment(cfg, s)
     if seg is not None and lc.in_segment.any():
-        if L.segment_def(cfg, seg)["share_source"] == "assumed":
+        src = L.segment_def(cfg, seg)["share_source"]
+        if src == "assumed":
             out.append(labels.SEGMENT_SHARE_LABEL)
+        elif src == "client_counts":
+            out.append(labels.SEGMENT_ALLOCATED_LABEL)              # [v0.6.6, BR-8]
     out += list(s.notices)
+    if with_shock:
+        out += risk.shock_labels(cfg, run.cells)
     return out
 
 
 def labels_text(run, s):
-    return " Labels: " + "; ".join(label_list(run, s)) + "."
+    """' Labels: a; b; ...' closed by a period; the variation label, when it shows, is last and keeps its own period
+    (the illustrative text has none, so one is added)."""
+    head = " Labels: " + "; ".join(label_list(run, s, with_shock=False))
+    if labels.shock_on(run.cfg["risk"]["shock_source"]):
+        t = risk.shock_text(run.cfg, run.cells)
+        return head + "; " + t + ("" if t.endswith(".") else ".")
+    return head + "."
 
 
 def template_formula(template, refs):
@@ -190,14 +202,17 @@ def labels_formula_parts(r):
     def blank0(x):
         return f'IF({x}="",0,{x})'
     assume = "+".join(f"({blank0(r[k])}<>0)" for k in ("shift", "shift_in", "shift_out", "shift_segment", "lift"))
-    shock = f'IF({r["shock_on"]},"; "&{r["shock"]},"")'          # [v0.6.5, O37] the label expression from the workbook
+    # R51-01 [v0.6.6]: r["shock"] reads the Summary label cell with its closing period; the list ends with it, or with
+    # a period when the label does not show
+    shock = f'IF({r["shock_on"]},"; "&{r["shock"]},".")'
     seg = (f'IF({r["segment_name"]}="","",IF({r["segment_cells"]}=0,"",'
-           f'IF({r["share_source"]}="assumed","; "&{xs(labels.SEGMENT_SHARE_LABEL)},"")))')
+           f'IF({r["share_source"]}="assumed","; "&{xs(labels.SEGMENT_SHARE_LABEL)},'
+           f'IF({r["share_source"]}="client_counts","; "&{xs(labels.SEGMENT_ALLOCATED_LABEL)},""))))')
     notice_text = template_formula(labels.CLASS_TARGET_NOTICE,
                                    {"target": r["target"], "lo": r["sup_lo"], "hi": r["sup_hi"]})
     notice = f'IF(({r["target"]}<{r["sup_lo"]})+({r["target"]}>{r["sup_hi"]})>0,"; "&{notice_text},"")'
     return (f'" Labels: "&{xs(labels.RESPONSE_LABEL)}&IF(({assume})>0,"; "&{xs(labels.ASSUMPTION_LABEL)},"")'
-            f'&{shock}&{seg}&{notice}&"."')
+            f'&{seg}&{notice}&{shock}')
 
 
 # ---------------------------------------------------------------------------------------------------------------

@@ -208,7 +208,11 @@ def _summary_sections(ws):
                 cur["prob"] += 1
             if isinstance(cell.value, (int, float)) and c > 2:
                 cur["nums"] += 1
-        if isinstance(a.value, str) and re.search(r"\brange\b|LO90|HI90", a.value.replace("(range)", ""), re.I):
+        # [v0.6.6, BR-1, N7] the client's acceptable class range is a policy setting, not an outcome range: its rows
+        # ("within the acceptable range", "below the range floor") name no range kind
+        lab_ = a.value.replace("(range)", "").replace("acceptable range", "").replace("range floor", "") \
+            if isinstance(a.value, str) else a.value
+        if isinstance(lab_, str) and re.search(r"\brange\b|LO90|HI90", lab_, re.I):
             cur["range_rows"].append(a.value)
     return secs
 

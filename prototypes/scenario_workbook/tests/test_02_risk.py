@@ -41,10 +41,14 @@ def test_closed_vs_exact_vs_sim(grid, report_dir):
     sims = mc.simulate(A, y, S_SD, {"class": np.ones(len(A))}, DRAWS, seed=11)
     cls = sims["class"]
     for cap in (int(M) - 5, int(M), int(M) + 5):
-        cf = risk.cf_class(A, y, S_SD, cap, cap, 3)
-        ex = risk.exact_class(A, y, S_SD, cap, cap, 3)
+        cf = risk.cf_class(A, y, S_SD, cap, cap - 3, cap + 3)          # [v0.6.6, BR-1] range [lo, hi]
+        ex = risk.exact_class(A, y, S_SD, cap, cap - 3, cap + 3)
         sim_over = float((cls > cap).mean())
         sim_band = float((np.abs(cls - cap) <= 3).mean())
+        # [v0.6.6, N7] P(class < lo), lo = cap - 3: asserted like the band probability
+        rows.append({"what": f"class below {cap - 3}", "closed": cf["p_class_below_range"],
+                     "exact": ex["p_class_below_range"], "sim": float((cls < cap - 3).mean()),
+                     "assert_closed": M >= BAND_MIN_CLASS})
         rows.append({"what": f"class>cap {cap}", "closed": cf["p_class_over_cap"], "exact": ex["p_class_over_cap"],
                      "sim": sim_over})
         # The band probability's closed form is asserted only at expected class 50 or more and reported below that
@@ -58,8 +62,8 @@ def test_closed_vs_exact_vs_sim(grid, report_dir):
     assert M2 >= BAND_MIN_CLASS
     for off in range(-8, 9, 2):
         t = round(M2) + off
-        cf = risk.cf_class(A2, y, S_SD, t, t, 3)
-        ex = risk.exact_class(A2, y, S_SD, t, t, 3)
+        cf = risk.cf_class(A2, y, S_SD, t, t - 3, t + 3)
+        ex = risk.exact_class(A2, y, S_SD, t, t - 3, t + 3)
         rows.append({"what": f"doubled grid: class within 3 of {t}", "closed": cf["p_class_in_band"],
                      "exact": ex["p_class_in_band"], "sim": None, "assert_closed": M2 >= BAND_MIN_CLASS})
 

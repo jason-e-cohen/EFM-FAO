@@ -26,7 +26,10 @@ budget basis merit, history reconciliation          budget_total and budget_basi
 bonus_pool_usd, named segment on Baseline           "Goal 24.3"; Baseline names its segment
 scaled-line example award (Q-5)                     "Example award edges": zero-award cells flagged (left out), an
                                                     unflagged award between base-cycle and plan tuition (left out)
-[v0.6.3] revenue goal under all_jd                  ntr_goal_basis all_jd with continuing_ntr_usd (BM-4)
+[v0.6.3] revenue goal under all_jd                  ntr_goal_basis all_jd with continuing inputs (BM-4; BR-4: paying
+                                                    count and awards, continuing revenue 8.0M at the plan tuition)
+[v0.6.6] PD-1 branches                              segment share_source client_counts (BR-8 label); client-reported
+                                                    percentiles for 2025 and 2026 (BR-9); no plausible range (N7)
 [v0.6.3] segment protection above the floor         trim.protect_segment above_floor (BM-5)
 [v0.6.3] tuition in dollars                         tuition_by_year_usd for the plan year (BM-2)
 [v0.6.3] growth to date without a date              pool_ytd_growth set, pool_ytd_as_of blank (BM-6)
@@ -52,8 +55,10 @@ import yaml
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SEED = 101
 EXEMPT = ["out-0-lo", "in-unscored-lo"]
-CONTINUING = 8000000          # synthetic continuing-student net tuition (all_jd)
 TUITION_2027 = 57000          # synthetic plan-year tuition in dollars (a multiple of tuition_rounding_usd)
+PAYING = 200                  # [v0.6.6, BR-4] synthetic continuing students without a full-tuition award
+AWARDS = 3400000              # their total awards (fixed in dollars)
+CONTINUING = PAYING * TUITION_2027 - AWARDS      # 8.0M: continuing net tuition at the plan tuition (all_jd)
 
 
 def world(cfg):
@@ -92,8 +97,13 @@ def config_dict(below=False):
     e["merit_actual_by_cohort"] = {2024: 1900000, 2025: 2100000}
     # [v0.6.3] Phase 2.2 branches
     e["ntr_goal_basis"] = "all_jd"
-    e["continuing_ntr_usd"] = CONTINUING
+    e["continuing"] = {"paying_count": PAYING, "awards_usd": AWARDS}
     e["ntr_target"] = raw["ntr_target"] + CONTINUING
+    # [v0.6.6] PD-1 branches: segment counts from state totals, client-reported percentiles, no plausible range
+    e["segments"][0]["share_source"] = "client_counts"
+    e["client_reported_by_cohort"] = {2025: {"score_p25": 158, "score_p50": 164},
+                                      2026: {"score_p10": 152, "score_p25": 158, "score_p50": 165, "score_p75": 167}}
+    e["class"].pop("plausible_range", None)
     e["tuition_by_year_usd"] = {2027: TUITION_2027}
     e["pool_ytd_growth"] = 0.33
     e["pool_ytd_as_of"] = None

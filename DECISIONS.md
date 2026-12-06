@@ -4,6 +4,21 @@
 
 ## 1. Decisions by date
 
+### December 6, 2026 (Jason): PD-1 review, desktop Excel result, and the PD-1.1 fix pass
+
+| Decision | IDs |
+|---|---|
+| PD-1 built (`Report_PD1_Build.md`; synthetic build `4f167fc5e8e0`; suite 408 passed, 3 skipped with the fixture, 338 and 73 without; mutation 234 Python and 195 Excel, all caught; LibreOffice parity 0 mismatches) and reviewed (`Review_PD1_Build.md`: counts reproduced, hand checks within 4e-9, one Medium and six Low findings). Not yet accepted: the desktop Excel check failed | PD-1 |
+| Desktop Excel for Mac on `4f167fc5e8e0`: 62,215 formula cells, 0 value mismatches, 0 cells at -999, **7 formula differences** (Overview A2; Summary A57, A222, A607, A773; Charts A57, H57; `output/excel_check/4f167fc5e8e0.json`). Cause: these label formulas (made live in PD-1 for R51-01) hold quoted text of 401 to 573 characters, and Excel allows at most 255 in a quoted text piece; Excel for Mac rewrote them with `_xlfn._LONGTEXT`. Values agree, but another Excel version may not read the rewritten form, and LibreOffice parity does not catch the limit. Fix in PD-1.1: split every quoted piece longer than 255 characters at build, with a test over every formula and a mutant; then repeat the desktop check on the new build | PD1-XL |
+| Report choice C2: a scenario may set its own acceptable class range (`class_range: [lo, hi]`, inherited from its parent, default `class.range`), with editable cells on Levers so a user can move the range to test goals and what-ifs; the chances in and below the range follow the edit in Excel. The trim target is unchanged by it. Checks flags a range that is out of order or outside the supported range (PD1-03) | C2, PD1-03 |
+| PD1-01 (Medium): the segment-share tool allocates the state file's segment counts across the out-of-state cells in proportion to each cell's count, so segment totals equal the state file by cohort and stage (BR-8's intent); it reports the gap between the two files' out-of-state totals and warns above 2%; a test with unequal totals | PD1-01 |
+| PD1-02 both halves (prep output and `--config-local`): path refusals compare case-insensitively (macOS); PD1-05 names year-to-year variation in the stale message; PD1-07 warns when continuing revenue is negative; PD1-04 dictionary row OUT-045 and README line 39 corrected. All in PD-1.1, since the build changes anyway | PD1-02, PD1-04, PD1-05, PD1-07 |
+| PD1-06: data request v3 `fields.csv` now asks for the continuing paying count and award total (BR-4) and the acceptable class range, in place of a fixed continuing figure (advisor edit, Dec 6); regenerate the request | PD1-06 |
+| Guide edits proposed in the report's Appendix A are applied by the advisor when PD-1 is accepted (after PD-1.1), with the guide state line | R51-06 |
+| Jason, on the desktop charts: they still carry the repeated boilerplate rather than explanations. Confirmed as polish-pass scope (spec 0E items 1 and 5, N17); added N45: the chance chart prints "#N/A" data labels where a figure does not apply (for example the segment goal outside the segment scenario); those points are omitted from the chart | N17, N45 |
+
+**Order.** PD-1.1 builder, then a focused reviewer, then the desktop Excel for Mac check on the new build id; then `pd1-accepted`. The polish pass (spec 0E) follows.
+
 ### December 3, 2026 (Jason): Phase 5.1 accepted; review dispositions; PDF notes (N1 to N44; spec 0D additions and 0E)
 
 | Decision | IDs |

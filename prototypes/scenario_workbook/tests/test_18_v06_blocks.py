@@ -112,7 +112,7 @@ def test_class_size_table(main_wb):
             if "class_mean" not in row:
                 assert all(v == "" for v in got[1:])
                 continue
-            want = [row["class_mean"], row["p_class_over_cap"]]                    # [v0.6.3, BM-3]
+            want = [row["class_mean"], row["p_class_over_cap"], row["p_class_below_range"]]   # BM-3; [v0.6.6, N7]
             for key in targets:
                 want += [row["median"][key]["margin"], row["median"][key]["p"]]
             for key in risk.pct_targets(cfg):                                       # [v0.6.3, BM-1]
@@ -135,7 +135,8 @@ def test_pool_strip(main_wb):
         py = strip.pool_strip(run.cells, run.cfg, s, run.base)["pool_strip"]
         for g, row in enumerate(py):
             got = ps[j * len(grid) + g]
-            want = ([row["growth"], row["class_mean"], row["p_class_over_cap"], row["ntr_mean"], row["ntr_sd"]]
+            want = ([row["growth"], row["class_mean"], row["p_class_over_cap"], row["p_class_below_range"],
+                     row["ntr_mean"], row["ntr_sd"]]                                       # [v0.6.6, N7]
                     + [x for t in run.cfg["score"]["median_thresholds"]                     # F-4: every median,
                        for x in (row["median"][t]["margin"], row["median"][t]["p"])]       # then q other than 0.5
                     + [row["pct"][k]["p"] for k in risk.pct_targets(run.cfg) if k[0] != 0.5] + [row["marker"]])

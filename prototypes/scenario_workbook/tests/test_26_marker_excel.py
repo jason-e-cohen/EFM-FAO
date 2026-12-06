@@ -7,7 +7,7 @@ identical), and the marker moves from the row of m = 1.1 to the row of m = 1.3 i
 
 R4-13: growth 0.15 (an exact midpoint) marks the 1.2 row in Excel. R4-10, R4-11: in an edited copy, a q = 0.5 target's t
 follows the median threshold, the implied tuition increase follows tuition_by_year_usd, and Checks reports all_jd with
-a blank continuing_ntr_usd.
+a blank continuing input (BR-4).
 """
 import os
 
@@ -87,18 +87,19 @@ def test_live_inputs_median_tuition_and_goal_basis(main_wb, lo_profile):
     the q = 0.5 percentile target that reads it follows (Inputs pct_t), and P(median) at the first threshold now equals
     P(median) at the second, also 165 (F-4: q = 0.5 targets have no percentile range of their own); (b) tuition_by_year_usd for the plan year set: the implied increase on Inputs is
     100 x (dollars / tuition_base - 1) and Baseline's Ledger tuition is the dollar figure; (c) ntr_goal_basis set to
-    all_jd with continuing_ntr_usd blank: the Checks row reports it."""
+    all_jd with the continuing paying count entered and the award total blank: the Checks row reports it
+    ([v0.6.6, BR-4]: either continuing input blank)."""
     from conftest import close, read_range
     from sw import labels
     run, info = main_wb["info"]["run"], main_wb["info"]
     cfg = run.cfg
-    assert cfg["score"]["median_thresholds"][0] == 166 and cfg.get("continuing_ntr_usd") is None
+    assert cfg["score"]["median_thresholds"][0] == 166 and cfg.get("continuing") is None
     plan = cfg["cycle"]["plan_cycle"]
     yrs = sorted(set(cfg["tuition_increase_by_year"]) | set(cfg.get("tuition_by_year_usd") or {}))
     usd = 58000.0
     wb = _edit(main_wb["path"], os.path.join(PHASE2, "live_inputs"),
                {("in_median_thresholds", 0): 165, ("in_tuition_by_year_usd", yrs.index(plan)): usd,
-                "in_ntr_goal_basis": "all_jd"}, lo_profile)
+                "in_ntr_goal_basis": "all_jd", "in_continuing_paying_count": 100}, lo_profile)
     # (a)
     pt = read_range(wb, "in_pct_t")[0]
     jq = [i for i, p in enumerate(cfg["score"]["percentile_targets"]) if p["q"] == 0.5][0]

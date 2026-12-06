@@ -22,10 +22,11 @@ workbook and the tests:
 One margin per event (R4-03, F-4): the percentile rows, the percentile contract ranges, the class-size table, the pool
 strip and the break-even table leave out q = 0.5 targets; the median rows and columns carry them (one range per figure,
 no aliases, Q-1). The pool strip shows the median at every score median threshold. Break-even pool multipliers (R4-04) are numbers or a note (strip.breakeven_m).
-Hold (config hold_position_rows, R4-06): every median and percentile figure (HELD_NAMES, the share and count at or above
-a median or percentile t, the spread bands, the median and percentile strip columns, m_median and m_q) is
-labels.HOLD_POSITION. F-1: so are the counts from which a held figure can be read off directly: enrolled below the score
-floor when the floor is a held t, and enrolled with GPA class hi when its boundary is the GPA median threshold.
+Hold (config hold_position_rows, R4-06): every LSAT (score) median and percentile figure (HELD_NAMES, the share and
+count at or above a median or percentile t, the spread bands, the score median and percentile strip columns, m_median
+and m_q) is labels.HOLD_POSITION. F-1: so is the count from which a held figure can be read off directly: enrolled below
+the score floor when the floor is a held t. [v0.6.6, 0D] The hold covers LSAT figures only: the GPA median, its margin,
+its strip columns and the GPA-hi count show (DECISIONS Nov 20).
 
 Names are canonical: one range per figure, no aliases [v0.6.2, Q-1]; a short form in the spec's Source column (for
 example SUM_PCAP) is read as the prefix only. `p_segment_goal` in the workbook is the normal form (spec section 3);
@@ -43,17 +44,21 @@ from . import response
 from . import risk
 from . import strip
 from . import trim
+from .config import continuing_ntr, ntr_target_effective
 
 SK = [  # (name, prefix, python source)
     ("class_mean", "SUM", "risk.class_dist"), ("class_lo90", "SUM", "risk.class_dist"),
     ("class_hi90", "SUM", "risk.class_dist"),
     ("p_class_over_cap", "SUM", "risk.class_probs"), ("p_class_in_band", "SUM", "risk.class_probs"),
+    ("p_class_below_range", "SUM", "risk.class_probs"),                                # [v0.6.6, N7]
+    ("admit_rate_projected", "SUM", "ledger.kpis"),                                   # [v0.6.6, BR-6]
     ("unscored_count", "SUM", "ledger.kpis"),
     ("gross_y1", "SUM", "ledger.money"), ("merit", "SUM", "ledger.money"), ("need", "SUM", "ledger.money"),
     ("specialty", "SUM", "ledger.money"), ("aid", "SUM", "ledger.money"), ("ntr_y1", "SUM", "ledger.money"),
     ("discount_entering_y1", "SUM", "ledger.money"), ("avg_aid", "SUM", "ledger.money"),
     ("ntr_change_vs_baseline", "SUM", "ledger.ntr_change_vs_baseline"),           # [v0.6.5, P5-1]
     ("p_ntr_y1_ge_target", "SUM", "risk.ntr"), ("p_jd_ntr_ge_goal", "SUM", "risk.ntr (all_jd)"),
+    ("ntr_gap_to_goal", "SUM", "risk.ntr"),                                           # [v0.6.6, N9]
     ("full_tuition_n", "SUM", "ledger.kpis"), ("no_merit_award_n", "SUM", "ledger.kpis"),
     ("barbell", "SUM", "ledger.kpis"),
     ("evidence_extrapolated_share", "SUM", "response.evidence"),
@@ -102,9 +107,16 @@ def held_ts(cfg):
     return set(cfg["score"]["median_thresholds"]) | {t for _, t in risk.pct_targets(cfg)}
 
 
-def is_held(cfg, name, t=None):
-    """True when the figure `name` (at score threshold t, for the share and count at or above t) is held."""
+MEDIAN_NAMES = {"margin_t", "p_median_t", "p_median_t_rho05"}
+
+
+def is_held(cfg, name, t=None, measure=None):
+    """True when the figure `name` (at score threshold t, for the share and count at or above t) is held. The hold
+    covers LSAT (score) figures only [v0.6.6, 0D; DECISIONS Nov 20]: a median figure with measure 'gpa' shows, and so
+    does the GPA-hi count."""
     if not hold(cfg):
+        return False
+    if name in MEDIAN_NAMES and measure == "gpa":
         return False
     if name in HELD_NAMES:
         return True
@@ -112,14 +124,13 @@ def is_held(cfg, name, t=None):
         return t in held_ts(cfg)
     if name == "enrolled_below_floor":                       # F-1: G- at the floor when the floor is a held t
         return cfg["score"]["floor"] in held_ts(cfg)
-    if name == "enrolled_gpa_hi":                            # F-1: G+ of the GPA median when hi starts at its threshold
-        return float(cfg["gpa"]["hi_at_or_above"]) == float(cfg["gpa"]["median_threshold"])
     return False
 
 
 def held_strip_col(col):
-    """A strip column that carries a median or percentile figure (held under hold)."""
-    return col.startswith(("margin", "p_median", "p_pct"))
+    """A strip column that carries a score median or percentile figure (held under hold); GPA median columns show
+    [v0.6.6, 0D]."""
+    return col.startswith(("margin", "p_median", "p_pct")) and "_gpa_" not in col
 
 
 def ct_ptargets(cfg):
@@ -142,13 +153,15 @@ def strip_columns(cfg):
     for _, (q, t) in ct_ptargets(cfg):
         pct_cols += [f"margin_q{q:g}_{t:g}", f"p_pct_q{q:g}_{t:g}"]
     return {
-        "tuition_whatif": ["tuition", "ntr_y1", "net_tuition_per_student", "discount_entering_y1"],
-        "yield_strip": ["class_mean", "p_class_over_cap", "p_class_in_band", "ntr_mean", "p_ntr_y1_ge_target"] + med,
-        "pool_strip": (["growth", "class_mean", "p_class_over_cap", "ntr_mean", "ntr_sd"]          # [v0.6.3, BM-6]
+        "tuition_whatif": ["tuition", "ntr_y1", "net_tuition_per_student", "discount_entering_y1",
+                           "continuing_ntr", "jd_ntr"],                                    # [v0.6.6, BR-4]
+        "yield_strip": ["class_mean", "p_class_over_cap", "p_class_below_range", "p_class_in_band", "ntr_mean",
+                        "p_ntr_y1_ge_target"] + med,                                       # [v0.6.6, N7]
+        "pool_strip": (["growth", "class_mean", "p_class_over_cap", "p_class_below_range", "ntr_mean", "ntr_sd"]
                        + [x for t in cfg["score"]["median_thresholds"]                             # F-4: every median,
                           for x in (f"margin_score_{t:g}", f"p_median_score_{t:g}")]               # then q other than
                        + [f"p_pct_q{q:g}_{t:g}" for _, (q, t) in ct_ptargets(cfg)] + ["marker"]),  # 0.5
-        "class_table": (["f", "class_mean", "p_class_over_cap"] + med + pct_cols          # [v0.6.3, BM-3, BM-1]
+        "class_table": (["f", "class_mean", "p_class_over_cap", "p_class_below_range"] + med + pct_cols
                         + ["ntr_y1", "discount_entering_y1", "segment_enrolled", "lowest_band_admitted"]
                         + [f"cut_{'unscored' if b == 'unscored' else format(b, 'g')}" for b in band_keys(cfg)]
                         + ["status"]),
@@ -179,19 +192,28 @@ def compute(run):
            "targets": targets, "ptargets": ptargets, "score_ts": L.score_thresholds(cfg), "pct_band": {},
            "pool_be": {},
            "history_reconciliation": L.history_reconciliation(cells, cfg),
-           "aba509_reconciliation": L.aba509_reconciliation(cells, cfg)}
+           "aba509_reconciliation": L.aba509_reconciliation(cells, cfg),
+           "client_reported_reconciliation": L.client_reported_reconciliation(cells, cfg)}      # [v0.6.6, BR-9]
     for s in run.scenarios:
         p = run.parents[s.name]
         for k in CASES:
             lc = run.lcs[s.name][k]
             cd, cp, kp, mo = risk.class_dist(lc), risk.class_probs(lc), L.kpis(lc), L.money(lc)
             nt = risk.ntr(lc)
+            eff = ntr_target_effective(cfg, lc.tuition)
+            cont = continuing_ntr(cfg, lc.tuition)                                  # [v0.6.6, BR-4] None: entering
             sg = L.segment(lc)
             ev = response.evidence(lc, base, cfg)
             d = {
                 "class_mean": cd["class_mean"], "class_lo90": cd["class_lo90"], "class_hi90": cd["class_hi90"],
                 "p_class_over_cap": cp["p_class_over_cap"], "p_class_in_band": cp["p_class_in_band"],
+                "p_class_below_range": cp["p_class_below_range"],
+                "admit_rate_projected": kp["admit_rate_projected"],
                 "unscored_count": kp["unscored_count"],
+                # [v0.6.6, N9] expected revenue minus the goal: ntr_y1 minus the effective target (under all_jd the JD
+                # total minus the goal, the same figure); labels.NO_GOAL when no goal is set
+                "ntr_gap_to_goal": labels.NO_GOAL if eff is None else nt["ntr_mean"] - eff,
+                "ntr_target_effective": eff, "continuing_ntr": cont,
                 "p_ntr_y1_ge_target": nt.get("p_ntr_y1_ge_target"),
                 "ntr_lo90": nt["ntr_lo90"], "ntr_hi90": nt["ntr_hi90"], "ntr_mean": nt["ntr_mean"],
                 "full_tuition_n": kp["full_tuition_n"], "no_merit_award_n": kp["no_merit_award_n"],
@@ -212,8 +234,7 @@ def compute(run):
                 # effective target; None under entering_y1
                 "p_jd_ntr_ge_goal": (nt.get("p_ntr_y1_ge_target") if cfg.get("ntr_goal_basis") == "all_jd"
                                      else None),
-                "jd_ntr": (cfg["continuing_ntr_usd"] + mo["ntr_y1"] if cfg.get("ntr_goal_basis") == "all_jd"
-                           else None),
+                "jd_ntr": (cont + mo["ntr_y1"] if cfg.get("ntr_goal_basis") == "all_jd" else None),
             }
             for key in ("gross_y1", "merit", "need", "specialty", "aid", "ntr_y1", "discount_entering_y1", "avg_aid"):
                 d[key] = mo[key]
@@ -265,11 +286,12 @@ def strip_rows(run, vals, which):
         if which == "tuition_whatif":
             for r in st["tuition_whatif"]:
                 rows.append((s.name, r["tuition_increase_pct"],
-                             [r["tuition"], r["ntr_y1"], r["net_tuition_per_student"], r["discount_entering_y1"]]))
+                             [r["tuition"], r["ntr_y1"], r["net_tuition_per_student"], r["discount_entering_y1"],
+                              r["continuing_ntr"], r["jd_ntr"]]))
         elif which == "yield_strip":
             for r in st["yield_strip"]:
-                v = [r["class_mean"], r["p_class_over_cap"], r["p_class_in_band"], r["ntr_mean"],
-                     r["p_ntr_y1_ge_target"]]
+                v = [r["class_mean"], r["p_class_over_cap"], r["p_class_below_range"], r["p_class_in_band"],
+                     r["ntr_mean"], r["p_ntr_y1_ge_target"]]
                 for key in targets:
                     v += [r["median"][key]["margin"], r["median"][key]["p"]]
                 rows.append((s.name, r["shift_pts"], v))
@@ -278,14 +300,15 @@ def strip_rows(run, vals, which):
                 med = [x for t in cfg["score"]["median_thresholds"] for x in (r["median"][t]["margin"],
                                                                              r["median"][t]["p"])]
                 rows.append((s.name, r["pool_multiplier"],
-                             [r["growth"], r["class_mean"], r["p_class_over_cap"], r["ntr_mean"], r["ntr_sd"]] + med
+                             [r["growth"], r["class_mean"], r["p_class_over_cap"], r["p_class_below_range"],
+                              r["ntr_mean"], r["ntr_sd"]] + med
                              + [r["pct"][k]["p"] for _, k in ct_ptargets(cfg)] + [r["marker"]]))
         else:
             for r in st["class_table"]:
                 if "class_mean" not in r:
                     v = [r["f"]] + [None] * (len(cols) - 2) + [r["status"]]
                 else:
-                    v = [r["f"], r["class_mean"], r["p_class_over_cap"]]
+                    v = [r["f"], r["class_mean"], r["p_class_over_cap"], r["p_class_below_range"]]
                     for key in targets:
                         v += [r["median"][key]["margin"], r["median"][key]["p"]]
                     for _, key in ct_ptargets(cfg):
@@ -335,9 +358,13 @@ def dump(run, vals=None):
 def _apply_hold(cfg, vals, out):
     """R4-06: replace every median and percentile figure in the dump by labels.HOLD_POSITION, as the workbook does."""
     H = labels.HOLD_POSITION
-    for name, prefix, _ in SKT + SKQ + PER_SCENARIO_Q:
+    for name, prefix, _ in SKQ + PER_SCENARIO_Q:
         rn = range_name(name, prefix)
         out[rn] = [[H for _ in row] for row in out[rn]]
+    for name, prefix, _ in SKT:                        # [v0.6.6, 0D] the GPA median rows show
+        rn = range_name(name, prefix)
+        out[rn] = [[H for _ in row] if vals["targets"][i // len(CASES)][0] == "score" else row
+                   for i, row in enumerate(out[rn])]
     rn = "SUM_SHARE_AT_OR_ABOVE_T"                      # the same rule as the workbook's rows (is_held)
     out[rn] = [[H for _ in row] if is_held(cfg, "share_at_or_above_t", vals["score_ts"][i // len(CASES)]) else row
                for i, row in enumerate(out[rn])]
@@ -370,7 +397,8 @@ def python_only_table():
 
 
 def label_for(name):
-    if name in ("p_class_over_cap", "p_class_in_band", "class_mean", "class_lo90", "class_hi90", "margin_t",
+    if name in ("p_class_over_cap", "p_class_in_band", "p_class_below_range", "class_mean", "class_lo90",
+                "class_hi90", "ntr_gap_to_goal", "margin_t",
                 "p_median_t", "p_median_t_rho05", "p_ntr_y1_ge_target", "margin_q_t", "p_pct_q_t",
                 "p_pct_q_t_rho05", "p_jd_ntr_ge_goal"):
         return "SHOCK_LABEL"

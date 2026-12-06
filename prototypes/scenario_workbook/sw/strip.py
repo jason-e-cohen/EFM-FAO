@@ -8,7 +8,7 @@ import numpy as np
 from . import labels
 from . import ledger as L
 from . import risk
-from .config import ntr_target_effective, pct_lattice_n, scenario_tuition
+from .config import class_range, continuing_ntr, ntr_target_effective, pct_lattice_n, scenario_tuition
 
 
 def tuition(lc, grid=None, example_award=None):
@@ -21,19 +21,20 @@ def tuition(lc, grid=None, example_award=None):
     cls = float(e.sum())
     need = lc.need_rate * cls
     rows = []
-    if lc.cfg.get("ntr_goal_basis") == "all_jd":
-        held = labels.CONTINUING_HELD
-    else:
-        held = ""
+    all_jd = lc.cfg.get("ntr_goal_basis") == "all_jd"
+    held = labels.CONTINUING_MOVES if all_jd else ""           # [v0.6.6, BR-4] continuing revenue moves with tuition
     for pct in grid:
         T = scenario_tuition(cfg, pct)
         _, award = L.resolve_awards(scen, T, pct / 100.0, lc.eligible)
         ntr = float((e * (T - award)).sum()) - need - lc.ntr_const
         gross = cls * T
+        cont = continuing_ntr(cfg, T)                          # None under entering_y1
         rows.append({
             "tuition_increase_pct": pct, "tuition": T, "ntr_y1": ntr,
             "net_tuition_per_student": ntr / cls if cls > 0 else 0.0,
             "discount_entering_y1": (gross - ntr) / gross if gross > 0 else 0.0,
+            "continuing_ntr": cont if all_jd else labels.NOT_USED,
+            "jd_ntr": cont + ntr if all_jd else labels.NOT_USED,
             "label": labels.STICKER_LABEL,
         })
     t_base = float(cfg["tuition_base"])
@@ -58,7 +59,7 @@ def tuition(lc, grid=None, example_award=None):
             p=f"{labels.xl(100 * lc.p, 1):.1f}%", x=f"${labels.xl(x):,.0f}",
             award=f"${labels.xl(example_award):,.0f}"),
         "labels": [labels.STICKER_LABEL],
-        "continuing_note": held,                     # [v0.6.3, BM-4] under all_jd: continuing revenue held fixed
+        "continuing_note": held,                     # [v0.6.6, BR-4] under all_jd: continuing revenue moves with T
     }
 
 
@@ -72,13 +73,15 @@ def yield_strip(lc, grid=None):
     A, y = lc.admits, lc.yld
     targets = risk.median_targets(cfg)
     signs = {(m, t): risk.median_signs(lc.cells, cfg, m, t) for m, t in targets}
-    ntr_target = ntr_target_effective(cfg)      # [v0.6.3, BM-4] all_jd: ntr_target - continuing_ntr_usd
+    ntr_target = ntr_target_effective(cfg, lc.tuition)     # [v0.6.6, BR-4] all_jd: less continuing revenue at T
+    lo_r, hi_r = class_range(cfg)
     rows = []
     for d in grid:
         yd = y + d / 100.0
-        c = risk.cf_class(A, yd, s, scen.class_cap, scen.class_target, cfg["class"]["band"])
+        c = risk.cf_class(A, yd, s, scen.class_cap, lo_r, hi_r)
         n = risk.cf_ntr(A, yd, lc.w, s, lc.ntr_const, ntr_target)
         row = {"shift_pts": d, "class_mean": c["class_mean"], "p_class_over_cap": c["p_class_over_cap"],
+               "p_class_below_range": c["p_class_below_range"],
                "p_class_in_band": c["p_class_in_band"], "ntr_mean": n["ntr_mean"],
                "p_ntr_y1_ge_target": n.get("p_ntr_y1_ge_target"), "median": {}}
         for key, g in signs.items():
@@ -145,6 +148,7 @@ def pool_strip(cells, cfg, scen, base, grid=None):
                                   "Vp": float(v[msk & (gq > 0)].sum()), "Vm": float(v[msk & (gq < 0)].sum())}
                            for name, msk in (("lo", lo), ("hi", hi))}
     rows = []
+    lo_r = class_range(cfg)[0]
     for m in grid:
         M = P["M"] + m * Q["M"]
         V = P["V"] + m * Q["V"] + s * s * M * M
@@ -154,6 +158,7 @@ def pool_strip(cells, cfg, scen, base, grid=None):
         rows.append({
             "pool_multiplier": m, "growth": m - 1.0, "class_mean": M,
             "p_class_over_cap": float(1 - risk.Phi((cap + 0.5 - M) / math.sqrt(max(V, 1e-300)))),
+            "p_class_below_range": float(risk.Phi((lo_r - 0.5 - M) / math.sqrt(max(V, 1e-300)))),     # [v0.6.6, N7]
             "ntr_mean": Wm - lc1.ntr_const, "ntr_sd": math.sqrt(max(Vn, 0.0)),
             "median": {t: _pool_median(mp, m, s, rho) for t, mp in med_parts.items()},
             "pct": {key: _pool_pct(pparts[key], key[0], m, s, rho) for key in pparts},

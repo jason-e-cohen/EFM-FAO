@@ -42,7 +42,8 @@ unscored_in_median: excluded
 class:
   cap: 140
   target: 140
-  band: 4
+  range: [132, 140]                # [v0.6.6, BR-1] acceptable class (synthetic): 9 students ending at the cap
+  plausible_range: [120, 150]      # [v0.6.6, N7] display only (definitions, narrative); no calculation reads it
   what_if: [100, 105, 110, 115, 120, 125, 130, 135, 140]
   supported_range: [100, 140]
   reject_range: [84, 154]
