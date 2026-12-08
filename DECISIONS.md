@@ -4,6 +4,21 @@
 
 ## 1. Decisions by date
 
+### December 8, 2026 (Jason): PD-1 accepted (with PD-1.1); review dispositions; polish pass scope
+
+| Decision | IDs |
+|---|---|
+| PD-1.1 built (`Report_PD1_1_Build.md`; synthetic build `84323e731d76`; suite 429 passed, 3 skipped with the fixture, 359 and 73 without; mutation 246 of 246 Python, 201 of 201 Excel; LibreOffice parity 0 mismatches; longest quoted piece in any formula 255 characters, from 573, through one splitter, `sw/xltext.py`) and reviewed (`Review_PD1_1_Build.md`: an independent raw-XML scan of nine builds finds nothing over 255 and does find the seven rewrites in PD-1's Excel copy; range edits, Checks rows, segment allocation, path refusals and counts confirmed). Desktop Excel for Mac on `84323e731d76`: 62,243 formula cells, 0 value mismatches, 0 at -999, 0 formula differences (`output/excel_check/84323e731d76.json`). **PD-1 accepted, tag `pd1-accepted`.** Windows Excel still unchecked | PD-1, PD-1.1 |
+| PD11-01 (Medium): when every scenario shares one class range at build, 11 label cells keep that range after a user edits one scenario's range on the What-If sheet. Carried to the polish pass, which rewrites those labels: shared labels drop the numbers ("Chance the class lands within the acceptable range") and each scenario's range shows in section A's range rows. Must be fixed before any Richmond delivery | PD11-01 |
+| PD11-02 (Low): an out-of-order range gives a chance of about -0.14, printed "under 5%". Polish pass: the chance prints "--" whenever the Checks row flags the range | PD11-02 |
+| PD11-03 (Low): README lines 154 and 159 corrected to the two continuing inputs (advisor, Dec 8) | PD11-03 |
+| C7: a scenario range whose high end exceeds the cap is flagged on Checks (polish pass). The 120 to 160 plausible span is text only and is not affected | C7 |
+| Builder choices accepted: Baseline's range comes from `class.range`; the segment-share warning fires when the two files' residency totals differ by more than 2% of the state file's total. The "(set per scenario)" label wording is superseded by PD11-01 | PD-1.1 C1 to C14 |
+| A reviewer test wrote synthetic counts to a temporary folder beside the repository (`~/projects/EFA_FAO_sibling/`) and deleted it; confirmed gone (Dec 8). No client data involved | Process |
+| The guide refresh (PD-1 report Appendix A, plus Phase 5, 5.1 and PD-1.1; the guides still describe Nov 20) moves from the advisor to the polish-pass builder, after the What-If rename and label changes, so the guides are rewritten once (spec 0E item 10) | R51-06 |
+
+**Next.** The polish pass (spec 0E, items 1 to 10): builder, then a reviewer; Jason's label sheet (`client_labels_review_v3.xlsx`) and a look at the PDF alongside the review; any fixes; the desktop Excel for Mac check; tag `polish-accepted`. PD-2 waits on Richmond (OD-09, OD-18).
+
 ### December 6, 2026 (Jason): PD-1 review, desktop Excel result, and the PD-1.1 fix pass
 
 | Decision | IDs |

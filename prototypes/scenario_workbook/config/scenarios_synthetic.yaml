@@ -28,8 +28,9 @@ scenarios:
 
   - name: Smaller class, scaled awards
     parent: Baseline
-    description: Class target 120 under the cap, 5.5% tuition, awards scale with tuition, award and admit-rate edits
+    description: Class target 120 under the cap, its own acceptable range 112 to 128, 5.5% tuition, awards scale with tuition, award and admit-rate edits
     class_target: 120
+    class_range: [112, 128]          # [PD-1.1, C2] the scenario's own acceptable class range (children inherit it)
     tuition_increase_pct: 5.5
     award_scale_with_tuition: true
     discount_target: 0.45

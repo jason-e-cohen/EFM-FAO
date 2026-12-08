@@ -409,6 +409,36 @@ def class_range(cfg):
     return float(lo), float(hi)
 
 
+def scenario_class_range(cfg, scen):
+    """[PD-1.1, C2] (lo, hi): the scenario's own acceptable class range (scenario field class_range, inherited from its
+    parent; Baseline takes class.range), else class.range. Read by the chances within and below the range only; the
+    trim target is not affected."""
+    lo, hi = getattr(scen, "class_range_lo", None), getattr(scen, "class_range_hi", None)
+    if lo is None or hi is None:
+        return class_range(cfg)
+    return float(lo), float(hi)
+
+
+def check_class_range(cfg, lo, hi, target):
+    """[PD-1.1, C2, PD1-03] The Checks verdict on a scenario's acceptable class range: "OK", or the first of: the low
+    end above the high end; an end outside class.supported_range; the class target outside the range. The workbook's
+    Checks row computes the same from the live Levers cells."""
+    slo, shi = cfg["class"].get("supported_range", [0.7 * float(cfg["class"]["cap"]), float(cfg["class"]["cap"])])
+    lo, hi, target = float(lo), float(hi), float(target)
+    if lo > hi:
+        return RANGE_CHECK_ORDER
+    if lo < float(slo) or hi > float(shi):
+        return RANGE_CHECK_SUPPORTED.format(lo=f"{float(slo):g}", hi=f"{float(shi):g}")
+    if not lo <= target <= hi:
+        return RANGE_CHECK_TARGET
+    return "OK"
+
+
+RANGE_CHECK_ORDER = "low end above the high end"
+RANGE_CHECK_SUPPORTED = "outside the supported range ({lo} to {hi})"
+RANGE_CHECK_TARGET = "class target outside the range"
+
+
 def continuing_ntr(cfg, tuition):
     """[v0.6.6, BR-4] Continuing-student net tuition at plan-year tuition T: paying_count x T - awards_usd (continuing
     students with a full-tuition award contribute zero at any tuition). None unless ntr_goal_basis is all_jd."""
@@ -432,14 +462,23 @@ def repo_root(start=None):
         d = up
 
 
+def _fold(p):
+    """A resolved path in the form compared by the refusal: Unicode NFC, case-folded (macOS volumes are
+    case-insensitive and normalization-insensitive by default) [PD-1.1, PD1-02]."""
+    import unicodedata
+    return unicodedata.normalize("NFC", p).casefold()
+
+
 def inside_repo(path):
-    """True when `path` (resolved) lies inside the repository [v0.6.6, BR-10]."""
+    """True when `path` lies inside the repository [v0.6.6, BR-10]: compared after resolving links, case-insensitively,
+    so a path spelled in another letter case is refused too [PD-1.1, PD1-02]."""
     import os
     root = repo_root()
     if root is None:
         return False
-    p = os.path.realpath(os.path.abspath(path))
-    return p == root or p.startswith(root + os.sep)
+    p = _fold(os.path.realpath(os.path.abspath(os.path.expanduser(path))))
+    r = _fold(os.path.realpath(root))
+    return p == r or p.startswith(r + os.sep)
 
 
 def check_local_config_path(path):

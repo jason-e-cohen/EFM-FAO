@@ -8,7 +8,7 @@ import numpy as np
 from . import labels
 from . import ledger as L
 from . import risk
-from .config import class_range, continuing_ntr, ntr_target_effective, pct_lattice_n, scenario_tuition
+from .config import continuing_ntr, ntr_target_effective, pct_lattice_n, scenario_class_range, scenario_tuition
 
 
 def tuition(lc, grid=None, example_award=None):
@@ -74,7 +74,7 @@ def yield_strip(lc, grid=None):
     targets = risk.median_targets(cfg)
     signs = {(m, t): risk.median_signs(lc.cells, cfg, m, t) for m, t in targets}
     ntr_target = ntr_target_effective(cfg, lc.tuition)     # [v0.6.6, BR-4] all_jd: less continuing revenue at T
-    lo_r, hi_r = class_range(cfg)
+    lo_r, hi_r = scenario_class_range(cfg, scen)          # [PD-1.1, C2]
     rows = []
     for d in grid:
         yd = y + d / 100.0
@@ -148,7 +148,7 @@ def pool_strip(cells, cfg, scen, base, grid=None):
                                   "Vp": float(v[msk & (gq > 0)].sum()), "Vm": float(v[msk & (gq < 0)].sum())}
                            for name, msk in (("lo", lo), ("hi", hi))}
     rows = []
-    lo_r = class_range(cfg)[0]
+    lo_r = scenario_class_range(cfg, scen)[0]             # [PD-1.1, C2]
     for m in grid:
         M = P["M"] + m * Q["M"]
         V = P["V"] + m * Q["V"] + s * s * M * M

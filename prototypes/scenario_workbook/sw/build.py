@@ -33,6 +33,22 @@ SCENARIO_FIELDS = {f.name for f in fields(L.Scenario)} - {"name", "parent", "adm
                                                          "notices", "yield_loaded", "tuition_loaded_usd"}
 BASELINE_FIELDS = {"name", "description", "segment"}
 DESCRIPTION_MAX = 200          # [v0.6.6, N4] a scenario description: plain text, at most 200 characters
+RANGE_FIELDS = ("class_range_lo", "class_range_hi")    # [PD-1.1, C2] set in the file as class_range: [lo, hi]
+
+
+def check_class_range_spec(name, rg):
+    """[PD-1.1, C2] Optional scenario field `class_range: [lo, hi]`, two numbers with lo <= hi. Whether the range sits
+    inside class.supported_range and holds the class target is a Checks row, not a load error (the Levers cells are
+    live, and a user may move them to test goals). Returns the two scenario fields."""
+    if not isinstance(rg, (list, tuple)) or len(rg) != 2:
+        raise ConfigError(f"scenario {name!r}: class_range must be [lo, hi]")
+    try:
+        lo, hi = float(rg[0]), float(rg[1])
+    except (TypeError, ValueError):
+        raise ConfigError(f"scenario {name!r}: class_range must be two numbers [lo, hi]") from None
+    if lo > hi:
+        raise ConfigError(f"scenario {name!r}: class_range [{lo:g}, {hi:g}] has its low end above its high end")
+    return {"class_range_lo": lo, "class_range_hi": hi}
 
 
 def check_description(name, desc):
@@ -94,6 +110,11 @@ def scenarios_from_specs(specs, cells, cfg):
         if "description" in sp:
             sp["description"] = check_description(name, sp["description"])
         ov = sp.pop("overrides", {}) or {}
+        given = set(sp) & set(RANGE_FIELDS)
+        if given:
+            raise ConfigError(f"scenario {name!r}: give class_range: [lo, hi], not {sorted(given)}")
+        if "class_range" in sp:
+            sp.update(check_class_range_spec(name, sp.pop("class_range")))
         unknown = set(sp) - SCENARIO_FIELDS
         if unknown:
             raise ConfigError(f"scenario {name!r}: unknown fields {sorted(unknown)}")

@@ -9,14 +9,14 @@ Columns: `role` follows Methods_Reference section 8 (primary, derived, display; 
 | Layer | Rows | Core | Supporting | Internal |
 |---|---:|---:|---:|---:|
 | [Inputs: client config](#layer-input-config) | 95 | 56 | 37 | 2 |
-| [Inputs: scenario levers](#layer-input-scenario) | 26 | 22 | 4 | 0 |
+| [Inputs: scenario levers](#layer-input-scenario) | 28 | 24 | 4 | 0 |
 | [Inputs: cell data](#layer-input-data) | 10 | 10 | 0 | 0 |
 | [Inputs: other workbook cells](#layer-input-workbook) | 11 | 0 | 11 | 0 |
 | [Ledger columns](#layer-ledger) | 40 | 18 | 20 | 2 |
-| [Outputs](#layer-output) | 320 | 121 | 179 | 20 |
-| [Checks](#layer-check) | 51 | 0 | 51 | 0 |
+| [Outputs](#layer-output) | 321 | 121 | 180 | 20 |
+| [Checks](#layer-check) | 53 | 0 | 53 | 0 |
 | [Internals](#layer-internal) | 64 | 0 | 0 | 64 |
-| Total | 617 | 227 | 302 | 88 |
+| Total | 622 | 229 | 305 | 88 |
 
 - [Index by analyst name](#index-by-analyst-name)
 
@@ -498,7 +498,7 @@ The planned class, at most the cap. Baseline's class target reads it; feeds the 
 - Unit: count; dimensions: pair
 - Formula: input
 - Fed by: none
-- Feeds: [OUT-012](#OUT-012), [CK-026](#CK-026), [OUT-301](#OUT-301)
+- Feeds: [OUT-012](#OUT-012), [CK-026](#CK-026), [OUT-301](#OUT-301), [IN-144](#IN-144), [IN-145](#IN-145)
 - Role: input; response: N; shock: N; detail: core; client-safe: N; status: live
 - References: spec 0D BR-1; App F 7; sw/config.py _class_range; tests: 16; 21; 32
 
@@ -549,7 +549,7 @@ Class targets inside this range are tested; outside it a target carries the clas
 - Unit: count; dimensions: pair
 - Formula: input
 - Fed by: none
-- Feeds: [CK-028](#CK-028)
+- Feeds: [CK-028](#CK-028), [CK-052](#CK-052)
 - Role: input; response: N; shock: N; detail: supporting; client-safe: N; status: live
 - References: spec 2; sw/config.py check_class_target; tests: 16
 
@@ -634,7 +634,7 @@ entering_y1 (default) or all_jd. Chooses whether the effective target subtracts 
 - Unit: text; dimensions: scalar
 - Formula: input
 - Fed by: none
-- Feeds: [OUT-044](#OUT-044), [OUT-045](#OUT-045), [OUT-046](#OUT-046), [OUT-082](#OUT-082), [CK-030](#CK-030), [OUT-042](#OUT-042)
+- Feeds: [OUT-044](#OUT-044), [OUT-045](#OUT-045), [OUT-046](#OUT-046), [OUT-082](#OUT-082), [CK-030](#CK-030), [OUT-042](#OUT-042), [CK-053](#CK-053)
 - Role: input; response: N; shock: N; detail: core; client-safe: N; status: live
 - References: spec 0A A4; tests: 21; 25; 26
 
@@ -651,7 +651,7 @@ Continuing students in the plan year without a full-tuition award, full-pay incl
 - Unit: count; dimensions: scalar
 - Formula: input
 - Fed by: none
-- Feeds: [OUT-044](#OUT-044), [OUT-045](#OUT-045), [CK-030](#CK-030), [OUT-310](#OUT-310), [OUT-042](#OUT-042)
+- Feeds: [OUT-044](#OUT-044), [OUT-045](#OUT-045), [CK-030](#CK-030), [OUT-310](#OUT-310), [OUT-042](#OUT-042), [CK-053](#CK-053)
 - Role: input; response: N; shock: N; detail: core; client-safe: N; status: live
 - References: spec 0D BR-4; App F 27; sw/config.py continuing_ntr; tests: 21; 25; 26; 32
 
@@ -668,7 +668,7 @@ Total institutional awards of the paying continuing students for the plan year, 
 - Unit: USD; dimensions: scalar
 - Formula: input
 - Fed by: none
-- Feeds: [OUT-042](#OUT-042), [OUT-044](#OUT-044), [OUT-310](#OUT-310)
+- Feeds: [OUT-042](#OUT-042), [OUT-044](#OUT-044), [OUT-310](#OUT-310), [CK-053](#CK-053), [OUT-045](#OUT-045)
 - Role: input; response: N; shock: N; detail: core; client-safe: N; status: live
 - References: spec 0D BR-4; App F 27; sw/config.py continuing_ntr; tests: 21; 25; 26; 32
 
@@ -1813,7 +1813,7 @@ Class target for the scenario; Baseline reads Inputs. Feeds the band probability
 - Unit: count; dimensions: scenario
 - Formula: input
 - Fed by: [IN-027](#IN-027)
-- Feeds: [OUT-012](#OUT-012), [OUT-074](#OUT-074), [OUT-097](#OUT-097), [OUT-111](#OUT-111), [CK-026](#CK-026), [CK-027](#CK-027), [CK-028](#CK-028)
+- Feeds: [OUT-012](#OUT-012), [OUT-074](#OUT-074), [OUT-097](#OUT-097), [OUT-111](#OUT-111), [CK-026](#CK-026), [CK-027](#CK-027), [CK-028](#CK-028), [CK-052](#CK-052)
 - Role: input; response: N; shock: N; detail: core; client-safe: N; status: live
 - References: spec 2; tests: 8; 16; 24
 
@@ -1843,7 +1843,7 @@ Additional award dollars for eligible cells, capped at tuition. Creates the ince
 - Client label: "Incentive per eligible admitted student ($)" (drafted, for review)
 - Client definition: Extra award dollars for each eligible admitted student.
 - Section E, order 1098, tier standard
-- Excel: Levers!A15 row, one column per scenario
+- Excel: Levers!A17 row, one column per scenario
 - Unit: USD; dimensions: scenario
 - Formula: input
 - Fed by: none
@@ -1860,7 +1860,7 @@ residency_out, segment or none: which cells are eligible for the incentive.
 - Client label: "Who receives the incentive" (drafted, for review)
 - Client definition: Out-of-state admits, the priority segment, or no one.
 - Section E, order 1099, tier standard
-- Excel: Levers!A16 row, one column per scenario
+- Excel: Levers!A18 row, one column per scenario
 - Unit: text; dimensions: scenario
 - Formula: input
 - Fed by: none
@@ -1877,7 +1877,7 @@ Optional score below which cells are not eligible; unscored cells are not eligib
 - Client label: "Incentive minimum score (optional)" (drafted, for review)
 - Client definition: Applicants below this score do not receive the incentive.
 - Section E, order 1100, tier standard
-- Excel: Levers!A17 row, one column per scenario
+- Excel: Levers!A19 row, one column per scenario
 - Unit: score; dimensions: scenario
 - Formula: input
 - Fed by: none
@@ -1894,7 +1894,7 @@ Optional dollar pool. Only the informational 'bonus implied by a dollar pool' ro
 - Client label: "Incentive dollar pool (optional, informational, $)" (drafted, for review)
 - Client definition: An optional dollar pool; only the informational per-student figure reads it.
 - Section E, order 1101, tier standard
-- Excel: Levers!A18 row, one column per scenario
+- Excel: Levers!A20 row, one column per scenario
 - Unit: USD; dimensions: scenario
 - Formula: input
 - Fed by: none
@@ -1911,7 +1911,7 @@ Segment active in the scenario; blank means the only configured segment. Sets wh
 - Client label: "Priority segment for this scenario (optional; blank = the only one defined)" (drafted, for review)
 - Client definition: The segment the scenario aims at.
 - Section D, order 1102, tier standard
-- Excel: Levers!A19 row, one column per scenario
+- Excel: Levers!A21 row, one column per scenario
 - Unit: text; dimensions: scenario
 - Formula: input
 - Fed by: none
@@ -1928,7 +1928,7 @@ Percent lift in segment applications at all scores, after the pool multiplier.
 - Client label: "Priority segment application growth over the base year (optional, %)" (drafted, for review)
 - Client definition: Percent growth in priority-segment applications over the base year.
 - Section D, order 1103, tier standard
-- Excel: Levers!A20 row, one column per scenario
+- Excel: Levers!A22 row, one column per scenario
 - Unit: percent; dimensions: scenario
 - Formula: input
 - Fed by: none
@@ -1945,7 +1945,7 @@ Optional goal for segment enrolled, rounded up; feeds P(segment enrolled at or a
 - Client label: "Priority segment goal (optional, students)" (drafted, for review)
 - Client definition: The number of segment students aimed for.
 - Section D, order 1104, tier standard
-- Excel: Levers!A21 row, one column per scenario
+- Excel: Levers!A23 row, one column per scenario
 - Unit: count; dimensions: scenario
 - Formula: input
 - Fed by: none
@@ -1962,7 +1962,7 @@ Independent yield shift in points for every cell, unless an override applies.
 - Client label: "Change in yield added to every group (percentage points)" (drafted, for review)
 - Client definition: Percentage points added to every group's yield from the response assumption; a client-input assumption.
 - Section F, order 1105, tier standard
-- Excel: Levers!A22 row, one column per scenario
+- Excel: Levers!A24 row, one column per scenario
 - Unit: points; dimensions: scenario
 - Formula: input
 - Fed by: none
@@ -1979,7 +1979,7 @@ Replaces the global shift for in-state cells when set.
 - Client label: "Change in yield, in-state (optional, percentage points; blank = the all-groups change)" (drafted, for review)
 - Client definition: Replaces the change for in-state groups.
 - Section F, order 1106, tier standard
-- Excel: Levers!A23 row, one column per scenario
+- Excel: Levers!A25 row, one column per scenario
 - Unit: points; dimensions: scenario
 - Formula: input
 - Fed by: none
@@ -1996,7 +1996,7 @@ Replaces the global shift for out-of-state cells when set.
 - Client label: "Change in yield, out-of-state (optional, percentage points; blank = the all-groups change)" (drafted, for review)
 - Client definition: Replaces the change for out-of-state groups.
 - Section F, order 1107, tier standard
-- Excel: Levers!A24 row, one column per scenario
+- Excel: Levers!A26 row, one column per scenario
 - Unit: points; dimensions: scenario
 - Formula: input
 - Fed by: none
@@ -2013,7 +2013,7 @@ Replaces any other shift for segment cells when set.
 - Client label: "Change in yield, priority segment (optional, percentage points; blank = the all-groups change)" (drafted, for review)
 - Client definition: Replaces the change for priority-segment groups.
 - Section F, order 1108, tier standard
-- Excel: Levers!A25 row, one column per scenario
+- Excel: Levers!A27 row, one column per scenario
 - Unit: points; dimensions: scenario
 - Formula: input
 - Fed by: none
@@ -2030,7 +2030,7 @@ Optional discount-rate target for the scenario; Baseline reads Inputs. Echoed on
 - Client label: "Discount rate target (optional)" (drafted, for review)
 - Client definition: An optional discount-rate target for the scenario.
 - Section B, order 250, tier standard
-- Excel: Levers!A26 row, one column per scenario; echoed on Summary main block row 'Discount target'
+- Excel: Levers!A28 row, one column per scenario; echoed on Summary main block row 'Discount target'
 - Unit: ratio; dimensions: scenario
 - Formula: input
 - Fed by: [IN-037](#IN-037)
@@ -2088,6 +2088,40 @@ Per-cell flag: while set the award equals the scenario tuition. Baseline sets it
 - Feeds: [LG-028](#LG-028), [LG-038](#LG-038), [OUT-074](#OUT-074), [OUT-084](#OUT-084), [OUT-132](#OUT-132), [OUT-134](#OUT-134), [OUT-135](#OUT-135), [CK-045](#CK-045)
 - Role: input; response: N; shock: N; detail: core; client-safe: N; status: live
 - References: spec 2; spec 3 item 4; tests: 1; 18; 19
+
+<a id="IN-144"></a>
+
+#### IN-144 `class_range_lo`: Scenario acceptable class range, low end
+
+Low end of the scenario's acceptable class range: the scenario file's class_range [lo, hi], inherited from the parent; Baseline reads Inputs (class.range). Live: the chances within and below the range read it (Summary, strips, class-size table, Checks); the trim target does not. Checks flags a range out of order, outside supported_range or not holding the class target (C2, PD1-03).
+
+- Client label: "Lowest acceptable class (students)" (drafted, for review)
+- Client definition: The smallest class the school counts as acceptable in this scenario; the chance the class lands within the range reads it.
+- Section A, order 131, tier standard
+- Excel: Levers!A15 row, one column per scenario; echoed on Summary section A
+- Unit: count; dimensions: scenario
+- Formula: input
+- Fed by: [IN-028](#IN-028)
+- Feeds: [OUT-012](#OUT-012), [OUT-301](#OUT-301), [OUT-090](#OUT-090), [OUT-312](#OUT-312), [OUT-313](#OUT-313), [OUT-314](#OUT-314), [CK-026](#CK-026), [CK-052](#CK-052)
+- Role: input; response: N; shock: N; detail: core; client-safe: N; status: live
+- References: spec 0D PD-1.1 item 2 (C2); DECISIONS Dec 6; tests: 3; 32; 33
+
+<a id="IN-145"></a>
+
+#### IN-145 `class_range_hi`: Scenario acceptable class range, high end
+
+High end of the scenario's acceptable class range: the scenario file's class_range [lo, hi], inherited from the parent; Baseline reads Inputs (class.range). Live: the chances within the range read it (Summary, strips, class-size table, Checks); the trim target does not. Checks flags a range out of order, outside supported_range or not holding the class target (C2, PD1-03).
+
+- Client label: "Highest acceptable class (students)" (drafted, for review)
+- Client definition: The largest class the school counts as acceptable in this scenario; the chance the class lands within the range reads it.
+- Section A, order 132, tier standard
+- Excel: Levers!A16 row, one column per scenario; echoed on Summary section A
+- Unit: count; dimensions: scenario
+- Formula: input
+- Fed by: [IN-028](#IN-028)
+- Feeds: [OUT-012](#OUT-012), [OUT-090](#OUT-090), [CK-026](#CK-026), [CK-052](#CK-052)
+- Role: input; response: N; shock: N; detail: core; client-safe: N; status: live
+- References: spec 0D PD-1.1 item 2 (C2); DECISIONS Dec 6; tests: 3; 32; 33
 
 <a id="layer-input-data"></a>
 
@@ -3341,18 +3375,18 @@ Probability the enrolled class is above the cap, by the normal approximation wit
 
 #### OUT-012 `p_class_in_band`: Probability the class lands in the target band
 
-P(lo <= class <= hi), the acceptable range, continuity-corrected; the named range keeps its name.
+P(lo <= class <= hi) over the scenario's acceptable range (its Levers cells; Baseline reads the configured range), continuity-corrected; the named range keeps its name. The label shows the range when every scenario has the same one at build, else 'set per scenario'.
 
-- Client label: "Chance the class lands within the acceptable range ({lo} to {hi})" (drafted, for review)
-- Client definition: How likely the entering class is to fall within the acceptable class range set on Inputs.
+- Client label: "Chance the class lands within the acceptable range ({range})" (drafted, for review)
+- Client definition: How likely the entering class is to fall within the scenario's acceptable class range (Inputs for Baseline; each scenario may set its own on Levers).
 - Section A, order 50, tier headline
 - Excel: Summary section A (Middle case); named range SUM_P_CLASS_IN_BAND (rows cases, columns scenarios)
 - Unit: probability; dimensions: scenario x case
 - Formula: NORMSDIST((hi + 0.5 - M)/sd) - NORMSDIST((lo - 0.5 - M)/sd)
-- Fed by: [OUT-008](#OUT-008), [INT-026](#INT-026), [IN-098](#IN-098), [IN-028](#IN-028), [IN-042](#IN-042), [OUT-183](#OUT-183), [OUT-184](#OUT-184), [OUT-177](#OUT-177)
+- Fed by: [OUT-008](#OUT-008), [INT-026](#INT-026), [IN-098](#IN-098), [IN-028](#IN-028), [IN-042](#IN-042), [OUT-183](#OUT-183), [OUT-184](#OUT-184), [OUT-177](#OUT-177), [IN-144](#IN-144), [IN-145](#IN-145)
 - Feeds: none
 - Role: primary; response: Y; shock: Y; detail: core; client-safe: Y; status: live
-- References: spec 0D BR-1; App F 7; sw/risk.py cf_class; tests: 2; 3; 9
+- References: spec 0D BR-1; App F 7; sw/risk.py cf_class; spec 0D PD-1.1 item 2 (C2); DECISIONS Dec 6; tests: 2; 3; 9
 
 <a id="OUT-301"></a>
 
@@ -3360,16 +3394,16 @@ P(lo <= class <= hi), the acceptable range, continuity-corrected; the named rang
 
 P(class < lo) = NORMSDIST((lo - 0.5 - M)/sd), beside P(class > cap) wherever it appears (N7).
 
-- Client label: "Chance the class falls below the range floor ({lo})" (drafted, for review)
-- Client definition: How likely the entering class is to be smaller than the low end of the acceptable range.
+- Client label: "Chance the class falls below the range floor ({floor})" (drafted, for review)
+- Client definition: How likely the entering class is to be smaller than the low end of the scenario's acceptable range.
 - Section A, order 45, tier headline
 - Excel: Summary section A (Middle case); named range SUM_P_CLASS_BELOW_RANGE (rows cases, columns scenarios)
 - Unit: probability; dimensions: scenario x case
 - Formula: NORMSDIST((lo - 0.5 - M)/sd)
-- Fed by: [IN-028](#IN-028)
+- Fed by: [IN-028](#IN-028), [IN-144](#IN-144)
 - Feeds: none
 - Role: primary; response: Y; shock: Y; detail: core; client-safe: Y; status: live
-- References: spec 0D item 4 (N7); App F 7; sw/risk.py cf_class; tests: 3; 9; 32
+- References: spec 0D item 4 (N7); App F 7; sw/risk.py cf_class; spec 0D PD-1.1 item 2 (C2); DECISIONS Dec 6; tests: 3; 9; 32
 
 <a id="OUT-302"></a>
 
@@ -3945,7 +3979,7 @@ Derived continuing-student net tuition at the scenario's rounded plan-year tuiti
 - Unit: USD; dimensions: scenario
 - Formula: IF(all_jd, paying_count x T - awards_usd, not used)
 - Fed by: [IN-035](#IN-035), [IN-036](#IN-036), [IN-137](#IN-137), [OUT-196](#OUT-196), [OUT-211](#OUT-211)
-- Feeds: none
+- Feeds: [OUT-045](#OUT-045)
 - Role: display; response: N; shock: N; detail: supporting; client-safe: N; status: live
 - References: spec 0D BR-4; App F 27; sw/config.py continuing_ntr; tests: 25; 27; 32
 
@@ -3953,18 +3987,18 @@ Derived continuing-student net tuition at the scenario's rounded plan-year tuiti
 
 #### OUT-045 `jd_ntr`: Projected JD net tuition
 
-Continuing-student revenue plus ntr_y1 under all_jd; 'not used (entering_y1)' otherwise.
+Continuing-student revenue, derived at the scenario's plan-year tuition T (paying count x T less their award total), plus ntr_y1 under all_jd; 'not used (entering_y1)' otherwise.
 
 - Client label: "Projected total net tuition, whole JD program ($)" (drafted, for review)
 - Client definition: Total net tuition from continuing students plus the entering class's total first-year net tuition revenue. Shown only when the goal covers the whole JD program.
 - Section B, order 230, tier standard
-- Excel: Summary main block (Middle case) row 'Projected JD net tuition = continuing (client-supplied) + ntr_y1'
+- Excel: Summary main block (Middle case) row 'Projected total net tuition, whole JD program' (continuing revenue, derived, + ntr_y1)
 - Unit: USD; dimensions: scenario
-- Formula: continuing_ntr_usd + ntr_y1
-- Fed by: [IN-036](#IN-036), [OUT-038](#OUT-038), [IN-035](#IN-035)
+- Formula: continuing.paying_count x T - continuing.awards_usd + ntr_y1
+- Fed by: [IN-036](#IN-036), [OUT-038](#OUT-038), [IN-035](#IN-035), [IN-137](#IN-137), [OUT-044](#OUT-044)
 - Feeds: none
 - Role: derived; response: Y; shock: N; detail: core; client-safe: Y; status: live
-- References: spec 0A A4; sw/contract.py compute; tests: 25; 27
+- References: spec 0A A4; sw/contract.py compute; spec 0D PD-1.1 item 5 (PD1-04); tests: 25; 27
 
 <a id="OUT-046"></a>
 
@@ -4856,16 +4890,16 @@ Yield-strip column: p(class above cap) at each shift d.
 
 Yield-strip column: P(class < lo) at each shift d (N7).
 
-- Client label: "Chance the class falls below the range floor ({lo})" (drafted, for review)
+- Client label: "Chance the class falls below the range floor ({floor})" (drafted, for review)
 - Client definition: How likely the class is to be smaller than the low end of the acceptable range.
 - Section F, order 33.5, tier standard
 - Excel: Summary yield strip column (YS_YIELD_STRIP)
 - Unit: probability; dimensions: scenario x grid value
 - Formula: 1 - Phi((cap + 0.5 - M(d)) / sqrt(V(d)))
-- Fed by: [OUT-087](#OUT-087)
+- Fed by: [OUT-087](#OUT-087), [IN-144](#IN-144)
 - Feeds: none
 - Role: derived; response: Y; shock: Y; detail: core; client-safe: Y; status: live
-- References: spec 0D item 4 (N7); tests: 3; 9; 32
+- References: spec 0D item 4 (N7); spec 0D PD-1.1 item 2 (C2); DECISIONS Dec 6; tests: 3; 9; 32
 
 <a id="OUT-090"></a>
 
@@ -4873,16 +4907,16 @@ Yield-strip column: P(class < lo) at each shift d (N7).
 
 Yield-strip column: P(lo <= class <= hi) at each shift d.
 
-- Client label: "Chance within the acceptable range ({lo} to {hi})" (drafted, for review)
+- Client label: "Chance within the acceptable range ({range})" (drafted, for review)
 - Client definition: How likely the class is to fall within the acceptable range.
 - Section F, order 34, tier standard
 - Excel: Summary yield strip column 'P(class within band)' (YS_YIELD_STRIP)
 - Unit: probability; dimensions: scenario x grid value
 - Formula: band probability at M(d), V(d)
-- Fed by: [OUT-087](#OUT-087)
+- Fed by: [OUT-087](#OUT-087), [IN-144](#IN-144), [IN-145](#IN-145)
 - Feeds: none
 - Role: derived; response: Y; shock: Y; detail: core; client-safe: Y; status: live
-- References: spec 3 yield strip; sw/contract.py strip_columns; tests: 3; 8; 9; 15
+- References: spec 3 yield strip; sw/contract.py strip_columns; spec 0D PD-1.1 item 2 (C2); DECISIONS Dec 6; tests: 3; 8; 9; 15
 
 <a id="OUT-091"></a>
 
@@ -5094,16 +5128,16 @@ Pool-strip column: p(class above cap) at each pool multiplier m.
 
 Pool-strip column: P(class < lo) at each multiplier m (N7).
 
-- Client label: "Chance the class falls below the range floor ({lo})" (drafted, for review)
+- Client label: "Chance the class falls below the range floor ({floor})" (drafted, for review)
 - Client definition: How likely the class is to be smaller than the low end of the acceptable range.
 - Section F, order 55.5, tier standard
 - Excel: Summary pool strip column (PS_POOL_STRIP)
 - Unit: probability; dimensions: scenario x grid value
 - Formula: 1 - Phi((cap + 0.5 - M(m)) / sqrt(V(m)))
-- Fed by: [OUT-099](#OUT-099)
+- Fed by: [OUT-099](#OUT-099), [IN-144](#IN-144)
 - Feeds: none
 - Role: derived; response: Y; shock: Y; detail: core; client-safe: Y; status: live
-- References: spec 0D item 4 (N7); tests: 3; 9; 32
+- References: spec 0D item 4 (N7); spec 0D PD-1.1 item 2 (C2); DECISIONS Dec 6; tests: 3; 9; 32
 
 <a id="OUT-103"></a>
 
@@ -5383,16 +5417,16 @@ Class-size table column: p(class above cap) at each N.
 
 Class-size table column: P(class < lo) at each class size N (N7).
 
-- Client label: "Chance the class falls below the range floor ({lo})" (drafted, for review)
+- Client label: "Chance the class falls below the range floor ({floor})" (drafted, for review)
 - Client definition: How likely the trimmed class is to be smaller than the low end of the acceptable range.
 - Section F, order 84.5, tier standard
 - Excel: Summary class-size table column (CT_CLASS_TABLE)
 - Unit: probability; dimensions: scenario x N
 - Formula: see the class-size table
-- Fed by: [OUT-115](#OUT-115)
+- Fed by: [OUT-115](#OUT-115), [IN-144](#IN-144)
 - Feeds: none
 - Role: derived; response: Y; shock: Y; detail: core; client-safe: Y; status: live
-- References: spec 0D item 4 (N7); tests: 3; 9; 32
+- References: spec 0D item 4 (N7); spec 0D PD-1.1 item 2 (C2); DECISIONS Dec 6; tests: 3; 9; 32
 
 <a id="OUT-119"></a>
 
@@ -7389,7 +7423,7 @@ Status of the static exact segment probability while current.
 
 Status of the static exact segment probability once inputs change.
 
-- Client label: "stale: segment expected enrollment, goal or cells changed since the build; rebuild for the exact value"
+- Client label: "stale: segment expected enrollment, goal, cells or year-to-year variation changed since the build; rebuild for the exact value"
 - Client definition: The exact calculation no longer matches the levers; rebuild to refresh it.
 - Section H, order 1474, tier technical
 - Excel: sw/labels.py constant; text as shown in the workbook
@@ -7398,7 +7432,7 @@ Status of the static exact segment probability once inputs change.
 - Fed by: none
 - Feeds: [OUT-063](#OUT-063)
 - Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
-- References: spec 4; sw/labels.py; tests: 18
+- References: spec 4; sw/labels.py; spec 0D PD-1.1 item 5 (PD1-05); tests: 18
 
 <a id="OUT-237"></a>
 
@@ -8590,6 +8624,23 @@ Growth to date counts complete applications at or above the top score group only
 - Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
 - References: spec 0D; sw/labels.py; tests: 7; 32
 
+<a id="OUT-324"></a>
+
+#### OUT-324 `RANGE_PER_SCENARIO`: Range per scenario
+
+Fills the range placeholder of a label shared by several scenarios when their acceptable ranges differ at build (C2).
+
+- Client label: "set per scenario"
+- Client definition: The acceptable class range differs between scenarios; each scenario's range is shown in section A.
+- Section H, order 1433, tier technical
+- Excel: sw/labels.py constant; text as shown in the workbook
+- Unit: text; dimensions: scalar
+- Formula: fixed text
+- Fed by: none
+- Feeds: none
+- Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
+- References: spec 0D PD-1.1 item 2 (C2); DECISIONS Dec 6; tests: 33
+
 <a id="layer-check"></a>
 
 ## Checks
@@ -9033,7 +9084,7 @@ Reports the Middle expected class against the cap and the target band, as a resu
 - Excel: Checks sheet, row(s) headed by this text; column B scope, column C result
 - Unit: text; dimensions: scenario
 - Formula: OK or a message
-- Fed by: [OUT-008](#OUT-008), [IN-099](#IN-099), [IN-098](#IN-098), [IN-028](#IN-028)
+- Fed by: [OUT-008](#OUT-008), [IN-099](#IN-099), [IN-098](#IN-098), [IN-028](#IN-028), [IN-144](#IN-144), [IN-145](#IN-145)
 - Feeds: none
 - Role: derived; response: N; shock: N; detail: supporting; client-safe: Y; status: live
 - References: spec 7; sw/workbook.py w_checks; tests: 3
@@ -9462,6 +9513,40 @@ How many client-reported figures disagree with the data.
 - Feeds: none
 - Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
 - References: spec 0D; sw/labels.py; tests: 7; 32
+
+<a id="CK-052"></a>
+
+#### CK-052 `Acceptable class range in order, inside the supported range and holding the class target`: Check: each scenario's acceptable class range
+
+Per scenario, live from Levers: 'low end above the high end', else 'outside the supported range (lo to hi)', else 'class target outside the range', else OK. A range out of order would make the chance within it negative.
+
+- Client label: "Acceptable class range in order, inside the supported range and holding the class target"
+- Client definition: The scenario's acceptable range runs low to high, lies in the tested range and holds the class target.
+- Section H, order 1510.5, tier technical
+- Excel: Checks sheet, row(s) headed by this text; column B scope, column C result
+- Unit: text; dimensions: scenario
+- Formula: OK or a message
+- Fed by: [IN-144](#IN-144), [IN-145](#IN-145), [IN-098](#IN-098), [IN-030](#IN-030)
+- Feeds: none
+- Role: derived; response: N; shock: N; detail: supporting; client-safe: Y; status: live
+- References: spec 0D PD-1.1 item 2 (C2, PD1-03); sw/workbook.py w_checks; tests: 3; 33
+
+<a id="CK-053"></a>
+
+#### CK-053 `Revenue goal: continuing revenue not negative (all_jd; paying count x the scenario's tuition less their award total)`: Check: derived continuing revenue is not negative
+
+Per scenario under all_jd: a warning naming the negative figure when continuing.awards_usd exceeds continuing.paying_count x the scenario's tuition, else OK (PD1-07).
+
+- Client label: "Revenue goal: continuing revenue not negative (all_jd; paying count x the scenario's tuition less their award total)"
+- Client definition: none
+- Section H, order 1512.5, tier technical
+- Excel: Checks sheet, row(s) headed by this text; column B scope, column C result
+- Unit: text; dimensions: scalar
+- Formula: OK or a message
+- Fed by: [IN-035](#IN-035), [IN-036](#IN-036), [IN-137](#IN-137)
+- Feeds: none
+- Role: derived; response: N; shock: N; detail: supporting; client-safe: N; status: live
+- References: spec 0D PD-1.1 item 5 (PD1-07); sw/workbook.py w_checks; tests: 3; 33
 
 <a id="layer-internal"></a>
 
@@ -10594,6 +10679,7 @@ s = sqrt(s_year^2 + s_base^2): the s of every variance (class, median, percentil
 | `aba_509_by_cohort.without_gpa` | [IN-078](#IN-078) |
 | `aba_509_by_cohort.without_score` | [IN-077](#IN-077) |
 | `abar` | [INT-006](#INT-006) |
+| `Acceptable class range in order, inside the supported range and holding the class target` | [CK-052](#CK-052) |
 | `Active segment named (several segments configured)` | [CK-036](#CK-036) |
 | `active_segment` | [OUT-052](#OUT-052) |
 | `additional_enrollees` | [OUT-067](#OUT-067) |
@@ -10685,6 +10771,8 @@ s = sqrt(s_year^2 + s_base^2): the s of every variance (class, median, percentil
 | `class_mean` | [OUT-008](#OUT-008) |
 | `class_mean_high` | [OUT-263](#OUT-263) |
 | `class_mean_low` | [OUT-262](#OUT-262) |
+| `class_range_hi` | [IN-145](#IN-145) |
+| `class_range_lo` | [IN-144](#IN-144) |
 | `class_sd` | [INT-027](#INT-027) |
 | `class_table` | [OUT-115](#OUT-115) |
 | `class_table[class_mean]` | [OUT-117](#OUT-117) |
@@ -10996,6 +11084,7 @@ s = sqrt(s_year^2 + s_base^2): the s of every variance (class, median, percentil
 | `RANGE_CASES_NOTE` | [OUT-182](#OUT-182) |
 | `RANGE_OUTCOME` | [OUT-179](#OUT-179) |
 | `RANGE_OUTCOME_NOTE` | [OUT-181](#OUT-181) |
+| `RANGE_PER_SCENARIO` | [OUT-324](#OUT-324) |
 | `rates` | [INT-057](#INT-057) |
 | `rates_changed` | [OUT-133](#OUT-133) |
 | `REBUILD_NEEDED` | [CK-003](#CK-003) |
@@ -11012,6 +11101,7 @@ s = sqrt(s_year^2 + s_base^2): the s of every variance (class, median, percentil
 | `residency` | [IN-116](#IN-116), [LG-008](#LG-008) |
 | `response source` | [OUT-168](#OUT-168) |
 | `RESPONSE_LABEL` | [OUT-175](#OUT-175) |
+| `Revenue goal: continuing revenue not negative (all_jd; paying count x the scenario's tuition less their award total)` | [CK-053](#CK-053) |
 | `Revenue goal: ntr_goal_basis all_jd needs continuing.paying_count and continuing.awards_usd` | [CK-030](#CK-030) |
 | `RHO_SENSITIVITY` | [OUT-193](#OUT-193) |
 | `risk.common_shock_sd` | [IN-041](#IN-041) |

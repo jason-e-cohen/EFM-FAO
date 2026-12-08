@@ -197,10 +197,11 @@ def test_overview_headline_targets(tmp_path):
     assert srow[("OUT-020", 0)] < srow[("OUT-020", 1)] and srow[("OUT-023", i25[0])] < srow[("OUT-020", 1)]
     wb = openpyxl.load_workbook(p, data_only=True)
     ws = wb["Summary"]
-    lo, hi = run.cfg["class"]["range"]
-    assert ws.cell(srow[("OUT-012", 0)] + 1, 1).value == DD.label("OUT-012", lo=f"{lo:g}", hi=f"{hi:g}")
-    assert "130 to 148" in ws.cell(srow[("OUT-012", 0)] + 1, 1).value
-    assert ws.cell(srow[(DD.rid("p_class_below_range"), 0)] + 1, 1).value.endswith("(130)")
+    # [PD-1.1, C2] the synthetic scenarios include one with its own range, so the shared labels read "set per
+    # scenario" and Baseline's own range (Richmond's committed 130 to 148) shows in the section A rows
+    assert ws.cell(srow[("OUT-012", 0)] + 1, 1).value == DD.label("OUT-012", range=labels.RANGE_PER_SCENARIO)
+    assert ws.cell(srow[(DD.rid("p_class_below_range"), 0)] + 1, 1).value.endswith(f"({labels.RANGE_PER_SCENARIO})")
+    assert (ws.cell(srow[("IN-144", 0)] + 1, 3).value, ws.cell(srow[("IN-145", 0)] + 1, 3).value) == (130, 148)
 
 
 # ---- BR-6, N7, N9 --------------------------------------------------------------------------------------------------
@@ -229,7 +230,7 @@ def test_admit_rate_and_below_range_in_python(syn_cfg, worlds):
         lcm = run.lcs[s.name]["middle"]
         for r in st["yield_strip"]["yield_strip"]:
             cf = risk.cf_class(lcm.admits, lcm.yld + r["shift_pts"] / 100, sdev, s.class_cap,
-                               *config.class_range(syn_cfg))
+                               *config.scenario_class_range(syn_cfg, s))                    # [PD-1.1, C2]
             assert r["p_class_below_range"] == pytest.approx(cf["p_class_below_range"], abs=1e-12)
         for r in st["class_table"]["class_table"]:
             if "class_mean" in r:
@@ -399,8 +400,12 @@ def test_segment_shares_allocation():
             o = out[(out["cohort"] == c) & (out["residency"] == "out")]
             seg_total = float(o[o["segment"] == "priority"][col[st]].sum())
             res_total = float(cells[(cells["cohort"] == c) & (cells["residency"] == "out")][col[st]].sum())
-            adj = next(x["adjusted"] for x in summ["stages"] if x["cohort"] == c and x["stage"] == st)
-            assert seg_total == pytest.approx(sh[(int(c), st)][2] * res_total + adj, abs=1e-9)
+            row = next(x for x in summ["stages"] if x["cohort"] == c and x["stage"] == st)
+            # [PD-1.1, PD1-01] the state file's segment count, allocated in proportion to the cells' counts
+            assert seg_total == pytest.approx(sh[(int(c), st)][0] + row["adjusted"], abs=1e-9)
+            assert row["cells_residency_total"] == pytest.approx(res_total)
+            assert row["state_residency_total"] == pytest.approx(sh[(int(c), st)][1])
+            assert row["residency_gap"] == pytest.approx(res_total - sh[(int(c), st)][1])
     # every cell's total is preserved at every stage; in-state cells untouched; awards carried
     m = out.copy()
     m["base"] = [cid.replace("out-priority-", "out-") for cid in m["cell_id"]]
@@ -419,13 +424,88 @@ def test_segment_shares_allocation():
     assert (loaded.segment == "priority").sum() == 6
 
 
+def _matched_states(cells, rng, members_w=(("NY", 0.18), ("PA", 0.12), ("NJ", 0.3), ("CA", 0.4))):
+    """State counts whose out-of-state totals equal the cells' at every cohort and stage (plus in-state and no-state
+    rows, which never count)."""
+    rows = []
+    col = SS.CELL_COL
+    for c in sorted(cells["cohort"].unique()):
+        o = cells[(cells["cohort"] == c) & (cells["residency"] == "out")]
+        for st in SS.STAGES:
+            tot = float(o[col[st]].sum())
+            w = np.array([x for _, x in members_w]) * rng.uniform(0.8, 1.2, len(members_w))
+            w = w / w.sum()
+            for (s_, _), x in zip(members_w, w):
+                rows.append({"cohort": int(c), "stage": st, "state": s_, "count": tot * x})
+            rows.append({"cohort": int(c), "stage": st, "state": "VA", "count": 999.0})
+            rows.append({"cohort": int(c), "stage": st, "state": "", "count": 7.0})
+    return pd.DataFrame(rows)
+
+
+def test_segment_shares_unequal_totals():
+    """[PD-1.1, PD1-01] Review case B: the cells also hold applicants with no state, coded out of state. The segment
+    totals still equal the state file's segment counts (the no-state applicants stay in the non-segment cells); the
+    summary gives both residency totals and the gap, and warns above 2%. Case A (equal totals): no gap, no warning."""
+    rng = np.random.default_rng(321)
+    cells = _toy_cells(rng)
+    states = _matched_states(cells, rng)
+    col = SS.CELL_COL
+    seg_state = {(int(r.cohort), r.stage): 0.0 for r in states.itertuples()}
+    for r in states.itertuples():
+        if r.state in ("NY", "PA"):
+            seg_state[(int(r.cohort), r.stage)] += r.count
+    out_a, sa = SS.allocate(cells, states, "priority", ["NY", "PA"], ["VA"])
+    assert not sa["warnings"]
+    for x in sa["stages"]:
+        assert abs(x["residency_gap"]) < 1e-9 and x["adjusted"] == 0.0
+        assert x["allocated_segment_total"] == pytest.approx(seg_state[(x["cohort"], x["stage"])], abs=1e-9)
+    # case B: 20 applications, 8 admits and 3 enrolled with no state per cohort, added to one out-of-state cell; and a
+    # gap under the warning threshold at one stage of one cohort
+    cells_b = cells.copy()
+    first = cells_b[cells_b["cell_id"] == "out-158-lo"].index
+    cells_b.loc[first, "apps"] += 20.0
+    cells_b.loc[first, "admits"] += 8.0
+    cells_b.loc[first, "enrolled"] += 3.0
+    out_b, sb = SS.allocate(cells_b, states, "priority", ["NY", "PA"], ["VA"])
+    for x in sb["stages"]:
+        key = (x["cohort"], x["stage"])
+        o = out_b[(out_b["cohort"] == x["cohort"]) & (out_b["segment"] == "priority")]
+        assert float(o[col[x["stage"]]].sum()) == pytest.approx(seg_state[key] + x["adjusted"], abs=1e-9)
+        assert x["state_segment_count"] == pytest.approx(seg_state[key])
+        assert x["residency_gap"] == pytest.approx({"applications": 20.0, "admits": 8.0, "enrolled": 3.0}[x["stage"]])
+        assert x["residency_gap_pct"] == pytest.approx(100 * x["residency_gap"] / x["state_residency_total"])
+    big = [x for x in sb["stages"] if abs(x["residency_gap_pct"]) > SS.GAP_WARN_PCT]
+    gap_warnings = [w for w in sb["warnings"] if "differs from the state file's" in w and "by +" in w]
+    assert big and len(gap_warnings) == len(big)
+    # cell totals preserved
+    m = out_b.copy()
+    m["base"] = [cid.replace("out-priority-", "out-") for cid in m["cell_id"]]
+    g = m.groupby(["base", "cohort"])[["apps", "admits", "enrolled"]].sum()
+    for k, r in cells_b.set_index(["cell_id", "cohort"])[["apps", "admits", "enrolled"]].iterrows():
+        assert np.allclose(g.loc[k].to_numpy(), r.to_numpy())
+    # a gap under 2% gives no warning
+    cells_c = cells.copy()
+    cells_c.loc[first, "apps"] += 0.5
+    _, sc_ = SS.allocate(cells_c, states, "priority", ["NY", "PA"], ["VA"])
+    assert not [w for w in sc_["warnings"] if "differs from the state file's" in w]
+    assert any(abs(x["residency_gap"]) > 0 for x in sc_["stages"])
+    # a state segment count larger than the cells can hold is refused
+    st_d = states.copy()
+    st_d.loc[st_d["state"] == "NY", "count"] *= 50
+    with pytest.raises(SS.PrepError, match="does not fit"):
+        SS.allocate(cells, st_d, "priority", ["NY", "PA"], ["VA"])
+
+
 def test_segment_shares_band_counts_and_adjustment():
     rng = np.random.default_rng(33)
     cells, states = _toy_cells(rng), _toy_states(rng)
     band = pd.DataFrame([{"cohort": 2026, "stage": "applications", "score_lo": 166.0, "count": 50.0}])
-    out, _ = SS.allocate(cells, states, "priority", ["NY", "PA"], ["VA"], band_counts=band)
+    out, summ = SS.allocate(cells, states, "priority", ["NY", "PA"], ["VA"], band_counts=band)
     o = out[(out["cohort"] == 2026) & (out["segment"] == "priority") & (out["score_lo"] == 166.0)]
     assert float(o["apps"].sum()) == pytest.approx(50.0)                   # the band count replaces the share there
+    # [PD-1.1, PD1-01] the rest of the state file's segment count goes to the other bands, so the total still equals it
+    x = next(x for x in summ["stages"] if x["cohort"] == 2026 and x["stage"] == "applications")
+    assert x["allocated_segment_total"] == pytest.approx(x["state_segment_count"] + x["adjusted"], abs=1e-9)
     # stage shares that force an adjustment: everyone admitted, a high admit share and a low application share
     cells2 = cells.copy()
     cells2.loc[cells2["residency"] == "out", "admits"] = cells2.loc[cells2["residency"] == "out", "apps"]

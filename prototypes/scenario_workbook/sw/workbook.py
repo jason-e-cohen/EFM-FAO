@@ -36,7 +36,10 @@ from . import narrative as NAR
 from . import response
 from . import risk
 from . import trim
-from .config import (excel_round0, ntr_target_effective, pct_lattice_n, plan_increase_pct, round_apps_after_pool,
+from . import xltext as XT
+from .config import (check_class_range, excel_round0, ntr_target_effective, pct_lattice_n, plan_increase_pct,
+                     continuing_ntr, round_apps_after_pool, scenario_class_range, RANGE_CHECK_ORDER as CFG_RANGE_CHECK_ORDER,
+                     RANGE_CHECK_SUPPORTED as CFG_RANGE_CHECK_SUPPORTED, RANGE_CHECK_TARGET as CFG_RANGE_CHECK_TARGET,
                      round_to, scenario_tuition)
 
 CASE_SHEET = {"low": "Ledger_Low", "middle": "Ledger_Middle", "high": "Ledger_High"}
@@ -61,12 +64,15 @@ MODE_LABEL = {"live": "Live", "reproduce": "Reproduce"}
 LABEL_CHARS = 62        # characters per line of a column-A Summary label (46 wide, Arial 9) [R4-02]
 SCEN_CHARS = 17.5       # characters per line of a scenario column (14 wide, Arial 9)
 POOL_PARTS_TITLE = "Working values: pool strip split at m = 1 (not printed)"        # R4-01
+CONTINUING_NEGATIVE = ("warning: continuing revenue is negative (${usd}): continuing.awards_usd exceeds "
+                       "continuing.paying_count x tuition")                                        # PD-1.1, PD1-07
 CONTRACT_TITLE = "Interface contract ranges (spec section 15 item 11), every case (not printed)"   # Phase 4.2
 LEVER_FIELDS = [  # (field, dictionary id of its plain label, kind): kind num, int01, text, opt (optional number)
     ("description", "IN-091", "text"), ("plan_year", "IN-092", "num"), ("tuition_increase_pct", "IN-093", "num"),
     ("award_scale_with_tuition", "IN-094", "int01"), ("pool_multiplier", "IN-095", "num"),
     ("specialty_usd", "IN-096", "num"), ("need_total", "IN-097", "num"), ("class_target", "IN-098", "num"),
-    ("class_cap", "IN-099", "num"), ("bonus_usd", "IN-100", "num"), ("bonus_scope", "IN-101", "text"),
+    ("class_cap", "IN-099", "num"), ("class_range_lo", "IN-144", "num"), ("class_range_hi", "IN-145", "num"),
+    ("bonus_usd", "IN-100", "num"), ("bonus_scope", "IN-101", "text"),
     ("bonus_min_score", "IN-102", "opt"), ("bonus_pool_usd", "IN-103", "opt"), ("segment", "IN-104", "text"),
     ("segment_pool_lift_pct", "IN-105", "num"), ("segment_goal", "IN-106", "opt"), ("yield_shift_pts", "IN-107", "num"),
     ("yield_shift_pts_in", "IN-108", "opt"), ("yield_shift_pts_out", "IN-109", "opt"),
@@ -283,6 +289,7 @@ class Book:
         cached = -999 if self.sentinel else v
         if not formula.startswith("="):
             formula = "=" + formula
+        formula = XT.split_long_text(formula)          # PD-1.1 item 1: no quoted piece over Excel's 255 characters
         self.ws[sheet].write_formula(r, c, formula, self.f[fmt], cached)
         if fmt == "prob":
             self.prob_rects.setdefault(sheet, []).append((r, c))
@@ -1160,9 +1167,10 @@ class Book:
                         # [v0.6.3, BM-2] cumulative increase; a year with tuition_by_year_usd takes its dollar figure
                         self.fx("Levers", r, c0, f"({self.tuition_factor_x(s.plan_year)}-1)*100",
                                 plan_increase_pct(cfg, s.plan_year), "inh_pp")
-                    elif f in ("need_total", "class_target", "class_cap"):
+                    elif f in ("need_total", "class_target", "class_cap", "class_range_lo", "class_range_hi"):
                         src = {"need_total": "in_need_total", "class_target": "in_class_target",
-                               "class_cap": "in_class_cap"}[f]
+                               "class_cap": "in_class_cap", "class_range_lo": "in_class_range_lo",     # PD-1.1, C2
+                               "class_range_hi": "in_class_range_hi"}[f]
                         self.fx("Levers", r, c0, src, v, "inh_num")
                     elif f == "discount_target":
                         self.fx("Levers", r, c0, 'IF(in_discount_target="","",in_discount_target)', v, "inh_pct1")
@@ -1625,6 +1633,7 @@ class Book:
             d[key] = self.LSR(k, key)
         d["T"], d["NR"] = self.LH(k, s, "T"), self.LH(k, s, "need_rate")
         d["SPEC"], d["CAP"], d["TGT"] = self.LV(s, "specialty_usd"), self.LV(s, "class_cap"), self.LV(s, "class_target")
+        d["RLO"], d["RHI"] = self.LV(s, "class_range_lo"), self.LV(s, "class_range_hi")    # [PD-1.1, C2] per scenario
         d["GOAL"] = self.LV(s, "segment_goal")
         # K: the constant subtracted from sum w e for ntr_y1: specialty plus the need departure (spec section 0A item
         # B5; R4-07, live and reproduce). NL: that departure.
@@ -1662,10 +1671,11 @@ class Book:
             return f"{M}+1.645*SQRT(MAX({V},0))"
         if name == "p_class_over_cap":
             return f"1-NORMSDIST(({d['CAP']}+0.5-{M})/{SDV})"
+        RLO, RHI = d["RLO"], d["RHI"]                             # [PD-1.1, C2] the scenario's range (Levers)
         if name == "p_class_in_band":                              # [v0.6.6, BR-1] P(lo <= class <= hi)
-            return f"NORMSDIST((in_class_range_hi+0.5-{M})/{SDV})-NORMSDIST((in_class_range_lo-0.5-{M})/{SDV})"
+            return f"NORMSDIST(({RHI}+0.5-{M})/{SDV})-NORMSDIST(({RLO}-0.5-{M})/{SDV})"
         if name == "p_class_below_range":                          # [v0.6.6, N7] P(class < lo)
-            return f"NORMSDIST((in_class_range_lo-0.5-{M})/{SDV})"
+            return f"NORMSDIST(({RLO}-0.5-{M})/{SDV})"
         if name == "admit_rate_projected":                         # [v0.6.6, BR-6] ratio of expected values
             return f"IF(SUM({d['apps']})>0,SUM({A})/SUM({d['apps']}),0)"
         if name == "unscored_count":
@@ -2145,6 +2155,16 @@ class Book:
     def _lv(self, f):
         return lambda s: (self.LV(s, f), _clean(getattr(self.run.scen(s), f)))
 
+    def range_kw(self):
+        """[PD-1.1, C2] Label placeholders for the acceptable class range: {range} ("lo to hi") and {floor} ("lo")
+        when every scenario has the same range at build (then the text is as before C2), else RANGE_PER_SCENARIO;
+        each scenario's own range prints in section A (and on Levers)."""
+        rs = {scenario_class_range(self.cfg, s) for s in self.S}
+        if len(rs) == 1:
+            lo, hi = rs.pop()
+            return {"range": f"{lo:g} to {hi:g}", "floor": f"{lo:g}"}
+        return {"range": labels.RANGE_PER_SCENARIO, "floor": labels.RANGE_PER_SCENARIO}
+
     def seg_title(self):
         segs = self.cfg["segments"]
         return segs[0]["members_label"] if segs else labels.NO_SEGMENT_CELLS
@@ -2174,13 +2194,14 @@ class Book:
         self.q_cref("OUT-008", "class_mean", "n1")
         self.q_cref("OUT-009", "class_lo90", "n1")
         self.q_cref("OUT-010", "class_hi90", "n1")
-        lo_r, hi_r = self.cfg["class"]["range"]
         self.q_cref("OUT-011", "p_class_over_cap", "prob")
-        self.q_cref("OUT-012", "p_class_in_band", "prob", lo=f"{lo_r:g}", hi=f"{hi_r:g}")     # [v0.6.6, BR-1]
-        self.q_cref(DD.rid("p_class_below_range"), "p_class_below_range", "prob", lo=f"{lo_r:g}")   # [v0.6.6, N7]
+        self.q_cref("OUT-012", "p_class_in_band", "prob", **self.range_kw())                  # [v0.6.6, BR-1; C2]
+        self.q_cref(DD.rid("p_class_below_range"), "p_class_below_range", "prob", **self.range_kw())   # [N7; C2]
         self.q_cref(DD.rid("admit_rate_projected"), "admit_rate_projected", "pct1")           # [v0.6.6, BR-6]
         self.q_row("IN-098", self._lv("class_target"), "n0")
         self.q_row("IN-099", self._lv("class_cap"), "n0")
+        self.q_row("IN-144", self._lv("class_range_lo"), "n0")                                # [PD-1.1, C2]
+        self.q_row("IN-145", self._lv("class_range_hi"), "n0")
         for rid, nm in (("OUT-002", "apps_total"), ("OUT-003", "apps_in"), ("OUT-004", "apps_out"),
                         ("OUT-005", "admits_total"), ("OUT-006", "admits_in"), ("OUT-007", "admits_out")):
             self.q_direct(rid, nm, "n1")
@@ -2564,10 +2585,10 @@ class Book:
         self.s_sec(self.f_title("OUT-087"), self.lab_note() + " " + labels.ASSUMPTION_LABEL + ". The table ignores "
                    "the yield floor and cap; section H counts the groups where a bound would bind.")
         cols = K.strip_columns(cfg)["yield_strip"]
-        lo_r, hi_r = cfg["class"]["range"]
+        rk = self.range_kw()                                                           # [PD-1.1, C2]
         heads = [self.head("OUT-088"), self.head("OUT-089"),
-                 self.head(DD.rid("yield_strip[p_class_below_range]"), lo=f"{lo_r:g}"),
-                 self.head("OUT-090", lo=f"{lo_r:g}", hi=f"{hi_r:g}"), self.head("OUT-091"), self.head("OUT-092")]
+                 self.head(DD.rid("yield_strip[p_class_below_range]"), **rk),
+                 self.head("OUT-090", **rk), self.head("OUT-091"), self.head("OUT-092")]
         fmts = ["n1", "prob", "prob", "prob", "usd", "prob"]
         for ti in range(len(self.targets)):
             kw = self._tkw(ti)
@@ -2589,8 +2610,8 @@ class Book:
             eff = self.eff_x(d["T"])                               # [v0.6.6, BR-4] per scenario
             out = [(M, row["class_mean"]),
                    (f"1-NORMSDIST(({d['CAP']}+0.5-{M})/{SDV})", row["p_class_over_cap"]),
-                   (f"NORMSDIST((in_class_range_lo-0.5-{M})/{SDV})", row["p_class_below_range"]),
-                   (f"NORMSDIST((in_class_range_hi+0.5-{M})/{SDV})-NORMSDIST((in_class_range_lo-0.5-{M})/{SDV})",
+                   (f"NORMSDIST(({d['RLO']}-0.5-{M})/{SDV})", row["p_class_below_range"]),
+                   (f"NORMSDIST(({d['RHI']}+0.5-{M})/{SDV})-NORMSDIST(({d['RLO']}-0.5-{M})/{SDV})",
                     row["p_class_in_band"]),
                    (f"{SW}-{d['K']}", row["ntr_mean"]),
                    (f'IF(in_ntr_target="","",1-NORMSDIST(({eff}-({SW}-{d["K"]}))/'
@@ -2684,9 +2705,8 @@ class Book:
         self.sr += 1
         sd = "in_s"                                                  # [v0.6.5, O37]
         cols = K.strip_columns(cfg)["pool_strip"]
-        lo_r = cfg["class"]["range"][0]
         heads = [self.head("OUT-100"), self.head("OUT-101"), self.head("OUT-102"),
-                 self.head(DD.rid("pool_strip[p_class_below_range]"), lo=f"{lo_r:g}"),
+                 self.head(DD.rid("pool_strip[p_class_below_range]"), **self.range_kw()),      # [PD-1.1, C2]
                  self.head("OUT-103"), self.head("OUT-104")]
         fmts = ["pct1", "n1", "prob", "prob", "usd", "usd"]
         for t in meds:
@@ -2707,10 +2727,10 @@ class Book:
             V = f"({P('lo', 'V')}+{m}*{P('hi', 'V')}+{sd}^2*{M}^2)"
             Wm = f"({P('lo', 'W')}+{m}*{P('hi', 'W')})"
             Vn = f"({P('lo', 'Vn')}+{m}*{P('hi', 'Vn')}+{sd}^2*{Wm}^2)"
-            CAP = self.LV(s, "class_cap")
+            CAP, RLO = self.LV(s, "class_cap"), self.LV(s, "class_range_lo")          # [PD-1.1, C2]
             out = [(f"{m}-1", row["growth"]), (M, row["class_mean"]),
                    (f"1-NORMSDIST(({CAP}+0.5-{M})/SQRT(MAX({V},1E-300)))", row["p_class_over_cap"]),
-                   (f"NORMSDIST((in_class_range_lo-0.5-{M})/SQRT(MAX({V},1E-300)))", row["p_class_below_range"]),
+                   (f"NORMSDIST(({RLO}-0.5-{M})/SQRT(MAX({V},1E-300)))", row["p_class_below_range"]),
                    (f"{Wm}-{self.g('middle', s)['K']}", row["ntr_mean"]), (f"SQRT(MAX({Vn},0))", row["ntr_sd"])]
             for i, t in enumerate(meds):                                              # F-4: every median
                 Gp = f"({P('lo', f'Gp_m{i}')}+{m}*{P('hi', f'Gp_m{i}')})"
@@ -2817,7 +2837,7 @@ class Book:
         cols = K.strip_columns(cfg)["class_table"]
         meas = cfg["score"]["measure"]
         heads = [self.head(x) for x in ("OUT-116", "OUT-117", "OUT-118")]                 # [v0.6.3, BM-3]
-        heads += [self.head(DD.rid("class_table[p_class_below_range]"), lo=f"{cfg['class']['range'][0]:g}")]
+        heads += [self.head(DD.rid("class_table[p_class_below_range]"), **self.range_kw())]     # [PD-1.1, C2]
         fmts = ["r3", "n1", "prob", "prob"]                                               # [v0.6.6, N7]
         for ti in range(len(self.targets)):
             kw = self._tkw(ti)
@@ -2864,7 +2884,7 @@ class Book:
             Vc = f"(SUMPRODUCT({AN},{Y},1-{Y})+{sd}^2*{cls}^2)"
             out = [(f'IF({Mref}>0,{N}/{Mref},"")', row_vals[0]), (wrap(cls), row_vals[1]),
                    (wrap(f"1-NORMSDIST(({CAP}+0.5-{cls})/SQRT(MAX({Vc},1E-300)))"), row_vals[2]),
-                   (wrap(f"NORMSDIST((in_class_range_lo-0.5-{cls})/SQRT(MAX({Vc},1E-300)))"), row_vals[3])]
+                   (wrap(f"NORMSDIST(({d['RLO']}-0.5-{cls})/SQRT(MAX({Vc},1E-300)))"), row_vals[3])]
             ci = 4
             for ti, key in enumerate(self.targets):
                 G = d[f"g{ti}"]
@@ -2988,7 +3008,8 @@ class Book:
                         v = NAR.outcome(self.run, self.vals, sc)
                     ws.merge_range(self.sr, 2, self.sr, width, "", self.f["mergew"])
                     self.expected[("Summary", self.sr, 2)] = v
-                    ws.write_formula(self.sr, 2, f, self.f["mergew"], -999 if self.sentinel else v)
+                    ws.write_formula(self.sr, 2, XT.split_long_text(f), self.f["mergew"],
+                                     -999 if self.sentinel else v)
                     if kind == "outcome":
                         self.shock_copies.append(("Summary", self.sr, 2))               # R51-01
                     per_line = SCEN_CHARS * (width - 1)
@@ -4002,15 +4023,16 @@ class Book:
         for s in S:
             sc = run.scen(s)
             M = self.vals["sk"][(s, "middle")]["class_mean"]
-            lo_r, hi_r = cfg["class"]["range"]                          # [v0.6.6, BR-1]
+            lo_r, hi_r = scenario_class_range(cfg, sc)                 # [v0.6.6, BR-1; PD-1.1, C2]
             v = (f"class {labels.xl(M, 1):,.1f}; cap {sc.class_cap:g} ({'above cap' if M > sc.class_cap else 'at or below cap'}); "
                  f"acceptable range {lo_r:g} to {hi_r:g} "
                  f"({'within range' if lo_r <= M <= hi_r else 'outside range'})")
             Mr = self.sref("class_mean", "middle", s)
             cap = self.LV(s, "class_cap")
+            RLO, RHI = self.LV(s, "class_range_lo"), self.LV(s, "class_range_hi")
             f = (f'"class "&TEXT({Mr},"#,##0.0")&"; cap "&{cap}&" ("&IF({Mr}>{cap},"above cap","at or below cap")&'
-                 f'"); acceptable range "&in_class_range_lo&" to "&in_class_range_hi&" ("&IF(({Mr}>=in_class_range_lo)*'
-                 f'({Mr}<=in_class_range_hi)=1,"within range","outside range")&")"')
+                 f'"); acceptable range "&{RLO}&" to "&{RHI}&" ("&IF(({Mr}>={RLO})*'
+                 f'({Mr}<={RHI})=1,"within range","outside range")&")"')
             row("Class against cap and acceptable range (a result, not a warning; Middle case)", s, f, v)
         for s in S:
             sc = run.scen(s)
@@ -4027,6 +4049,16 @@ class Book:
             row("Class target within the supported range", s,
                 f'IF(({tgt}>={self.inp_list["supported_range"][0]})*({tgt}<={self.inp_list["supported_range"][1]})=1,'
                 f'"OK",{notice})', v)
+            # [PD-1.1, C2, PD1-03] the scenario's acceptable range, live from Levers: in order, inside the supported
+            # range, holding the class target (config.check_class_range); a range out of order would make the chance
+            # within it negative
+            RLO, RHI = self.LV(s, "class_range_lo"), self.LV(s, "class_range_hi")
+            slo, shi = self.inp_list["supported_range"]
+            sup = NAR.template_formula(CFG_RANGE_CHECK_SUPPORTED, {"lo": slo, "hi": shi})
+            row("Acceptable class range in order, inside the supported range and holding the class target", s,
+                f'IF({RLO}>{RHI},{xs(CFG_RANGE_CHECK_ORDER)},IF(({RLO}<{slo})+({RHI}>{shi})>0,{sup},'
+                f'IF(({tgt}<{RLO})+({tgt}>{RHI})>0,{xs(CFG_RANGE_CHECK_TARGET)},"OK")))',
+                check_class_range(cfg, *scenario_class_range(cfg, sc), sc.class_target))
         # budget [v0.6.2, Q-8e]: total aid by default, merit only when budget_basis is merit
         for s in S:
             sk = self.vals["sk"][(s, "middle")]
@@ -4049,6 +4081,18 @@ class Book:
             f'IF((in_ntr_goal_basis="all_jd")*((in_continuing_paying_count="")+(in_continuing_awards_usd="")>0)=1,'
             f'{xs(labels.ALL_JD_NEEDS_CONTINUING)},"OK")',
             "OK")
+        # [PD-1.1, PD1-07] derived continuing revenue (paying count x the scenario's tuition - their award total) below
+        # zero means the award total exceeds what the paying students are charged: a warning, per scenario
+        all_jd = cfg.get("ntr_goal_basis", "entering_y1") == "all_jd"
+        for s in S:
+            T = self.LH("middle", s, "T")
+            c = continuing_ntr(cfg, self.run.lcs[s]["middle"].tuition) if all_jd else None
+            v = (CONTINUING_NEGATIVE.format(usd=f"{labels.xl(c):,.0f}") if c is not None and c < 0 else "OK")
+            pre, post = CONTINUING_NEGATIVE.split("{usd}")
+            row("Revenue goal: continuing revenue not negative (all_jd; paying count x the scenario's tuition less "
+                "their award total)", s,
+                f'IF(in_ntr_goal_basis="all_jd",IF({self.cont_x(T)}<0,{xs(pre)}&TEXT({self.cont_x(T)},"#,##0")&'
+                f'{xs(post)},"OK"),"OK")', v)
         # history reconciliation [v0.6.2, Q-8f]
         for j, h in enumerate(self.vals["history_reconciliation"]):
             act = self.inp_list["merit_actual_by_cohort"][j]

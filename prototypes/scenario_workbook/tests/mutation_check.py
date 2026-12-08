@@ -72,7 +72,7 @@ EXCEL_TESTS = ["test_03_excel_equals_python.py", "test_06_reproduce.py", "test_0
                "test_10_render.py",
                "test_09_reconciliation.py", "test_18_v06_blocks.py", "test_23_above_floor.py",
                "test_26_marker_excel.py", "test_27_fix_pass.py", "test_29_charts.py", "test_30_two_part_s.py",
-               "test_32_pd1.py"]
+               "test_32_pd1.py", "test_33_pd11.py"]
 DESELECT = []          # node-id prefixes passed to pytest --deselect (set from the command line)
 
 # (id, source, file, old, new, description). `old` must occur exactly once in the file.
@@ -1243,6 +1243,24 @@ def _retarget(lst):
 
 MUTANTS = _retarget(MUTANTS) + PD1_MUTANTS
 EXCEL_MUTANTS = _retarget(EXCEL_MUTANTS) + PD1_EXCEL_MUTANTS
+
+# PD-1.1 [spec 0D, "PD-1.1 fix pass"]: its mutants, and earlier mutants (PD-1's included) retargeted with the same intent
+# where PD-1.1 rewrote their target text (tests/mutants_pd11.py)
+from mutants_pd11 import PD11_EXCEL_MUTANTS, PD11_MUTANTS, RETARGETED_PD11  # noqa: E402
+
+
+def _retarget11(lst):
+    out = []
+    for m in lst:
+        if m[0] in RETARGETED_PD11:
+            o, n, note = RETARGETED_PD11[m[0]]
+            m = (m[0], m[1], m[2], o, n, f"{m[5]} [retargeted in PD-1.1: {note}]")
+        out.append(m)
+    return out
+
+
+MUTANTS = _retarget11(MUTANTS) + PD11_MUTANTS
+EXCEL_MUTANTS = _retarget11(EXCEL_MUTANTS) + PD11_EXCEL_MUTANTS
 
 # Survivors accepted because they cannot change any result on valid input: id -> reason. Empty unless a run shows
 # a survivor that meets that bar.

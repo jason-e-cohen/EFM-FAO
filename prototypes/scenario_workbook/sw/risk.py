@@ -14,7 +14,7 @@ from scipy.special import ndtr as Phi
 from scipy.stats import binom
 
 from . import labels
-from .config import ConfigError, class_range, ntr_target_effective, pct_lattice_n
+from .config import ConfigError, ntr_target_effective, pct_lattice_n, scenario_class_range
 
 Z90 = 1.645
 
@@ -113,13 +113,13 @@ def _shock_labels(lc):
 
 
 def class_dist(lc):
-    r = cf_class(lc.admits, lc.yld, _s(lc), lc.scenario.class_cap, *class_range(lc.cfg))
+    r = cf_class(lc.admits, lc.yld, _s(lc), lc.scenario.class_cap, *scenario_class_range(lc.cfg, lc.scenario))
     return {k: r[k] for k in ("class_mean", "class_sd", "class_lo90", "class_hi90")} | {"labels": _shock_labels(lc)}
 
 
 def class_probs(lc):
     """P(class > cap), P(class in the acceptable range) and P(class below the range floor) [v0.6.6, BR-1, N7]."""
-    r = cf_class(lc.admits, lc.yld, _s(lc), lc.scenario.class_cap, *class_range(lc.cfg))
+    r = cf_class(lc.admits, lc.yld, _s(lc), lc.scenario.class_cap, *scenario_class_range(lc.cfg, lc.scenario))
     return {"p_class_over_cap": r["p_class_over_cap"], "p_class_in_band": r["p_class_in_band"],
             "p_class_below_range": r["p_class_below_range"], "labels": _shock_labels(lc)}
 

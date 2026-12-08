@@ -180,6 +180,8 @@ Sources: Jason's notes on the Phase 5.1 Summary PDF (`Reviews, Audits, and Specs
 
 **9. Sheet name [N46].** The Levers sheet is renamed "What-If". Every cross-sheet reference quotes it (`'What-If'!A1`); code names, named-range prefixes and the interface contract keep their names; client text, README, guides and `tests/compare_excel_saved.py` use the new name. Elsewhere in this spec, "Levers" means the What-If sheet.
 
+**10. Carried from PD-1.1 and the guide refresh (DECISIONS Dec 8).** (a) PD11-01: class-range labels shared by all scenarios carry no numbers ("Chance the class lands within the acceptable range"); each scenario's range prints in section A's range rows and follows a What-If edit; a test edits one scenario's range in LibreOffice and checks every label and figure. (b) PD11-02: the in-range and below-floor chances print "--" whenever the Checks row flags that scenario's range. (c) C7: the Checks row also flags a range whose high end exceeds the cap. (d) Guides: `guides/Guide_Quickstart_and_HowTo.md` and `guides/Methods_Reference.md` rewritten to the state after this pass, covering Phase 5, 5.1, PD-1 (its report's Appendix A), PD-1.1 and this section, with their state lines; README the same.
+
 ## 1. Layout
 
 ```

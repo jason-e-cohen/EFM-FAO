@@ -78,3 +78,30 @@ def test_default_ranges_from_cap(syn_cfg):
     cfg = validate(raw)
     assert cfg["class"]["supported_range"] == pytest.approx([98.0, 140.0])
     assert cfg["class"]["reject_range"] == pytest.approx([84.0, 154.0])
+
+
+def test_scenario_range_follows_the_target(syn_cfg):
+    """[PD-1.1, C2] A scenario may set its own acceptable range: at targets 100 to 140, each with the range
+    [T - 8, T + 8] (clipped to the cap), the chances within and below the range read the scenario's range, not
+    class.range; P(class > cap), the expected class and the trim target do not move with it; a child inherits it."""
+    cfg = syn_cfg
+    cells = synth_cells.generate(cfg, cfg["generator"]["seeds"][3])
+    base = response.base_yield(cells, cfg)
+    b = L.baseline(cells, cfg)
+    assert (b.class_range_lo, b.class_range_hi) == tuple(cfg["class"]["range"])
+    s_ = risk.total_s(cfg, cells)
+    for T in TARGETS:
+        lo, hi = T - 8.0, min(T + 8.0, float(cfg["class"]["cap"]))
+        s = L.derive(b, f"T{T}", cfg, cells, class_target=float(T), class_range_lo=lo, class_range_hi=hi)
+        s0 = L.derive(b, f"T{T}c", cfg, cells, class_target=float(T))
+        lc, lc0 = (L.evaluate(cells, cfg, x, base, "middle") for x in (s, s0))
+        cp, cp0 = risk.class_probs(lc), risk.class_probs(lc0)
+        want = risk.cf_class(lc.admits, lc.yld, s_, s.class_cap, lo, hi)
+        assert cp["p_class_in_band"] == pytest.approx(want["p_class_in_band"], abs=1e-15)
+        assert cp["p_class_below_range"] == pytest.approx(want["p_class_below_range"], abs=1e-15)
+        assert cp["p_class_over_cap"] == cp0["p_class_over_cap"]
+        assert float(lc.mu.sum()) == float(lc0.mu.sum())
+        child = L.derive(s, f"T{T} child", cfg, cells)
+        assert (child.class_range_lo, child.class_range_hi) == (lo, hi)
+        if T < 132:
+            assert cp["p_class_below_range"] != pytest.approx(cp0["p_class_below_range"], abs=1e-6)

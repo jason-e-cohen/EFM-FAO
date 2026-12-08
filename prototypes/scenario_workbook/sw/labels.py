@@ -120,11 +120,14 @@ AWARDS_IGNORED_ONE = "1 award entry ignored: full-tuition flag set."
 AWARDS_IGNORED_MANY = "{k} award entries ignored: full-tuition flag set."
 FT_CONFLICT_CHECK = "award entered for a full-tuition group is ignored; clear the flag to use it"
 
+# [PD-1.1, C2] the acceptable-range placeholder of a label shared by several scenarios when their ranges differ at build
+RANGE_PER_SCENARIO = "set per scenario"
+
 # Build-time inputs and static figures [v0.6.2, P2-06, P2-07]
 REBUILD_NEEDED = "rebuild needed: differs from its value at build ({build})"
 EXACT_CURRENT = "current"
-EXACT_STALE = ("stale: segment expected enrollment, goal or cells changed since the build; rebuild for the exact "
-               "value")
+EXACT_STALE = ("stale: segment expected enrollment, goal, cells or year-to-year variation changed since the build; "
+               "rebuild for the exact value")                                                         # PD1-05
 SCOPE_ERROR = ("error: the incentive is aimed at the priority segment, but the data have no segment "
                "students (Python refuses this scenario)")
 SEGMENT_UNNAMED = "error: several segments are configured and none is named; name the active segment on Levers"

@@ -41,6 +41,8 @@ class Scenario:
     class_target: float
     class_cap: float
     plan_year: int
+    class_range_lo: float | None = None   # [PD-1.1, C2] the scenario's acceptable class range (scenario file:
+    class_range_hi: float | None = None   # class_range: [lo, hi]); inherited; Baseline takes class.range
     description: str = ""
     pool_multiplier: float = 1.0
     specialty_usd: float = 0.0
@@ -143,6 +145,7 @@ def baseline(cells, cfg, name="Baseline", segment=None):
         name=name, parent=None, admit_rate=rate, award_usd=award, full_tuition=full,
         tuition_increase_pct=plan_increase_pct(cfg, plan_year), class_target=float(cfg["class"]["target"]),
         class_cap=float(cfg["class"]["cap"]), plan_year=plan_year,
+        class_range_lo=float(cfg["class"]["range"][0]), class_range_hi=float(cfg["class"]["range"][1]),
         need_total=float(cfg["need"]["total"]), discount_target=cfg.get("discount_target"), segment=segment,
     )
     scen.segment = active_segment(cfg, scen)
