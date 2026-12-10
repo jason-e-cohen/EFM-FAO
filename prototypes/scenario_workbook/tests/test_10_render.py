@@ -101,6 +101,11 @@ def layout_problems(sections_path):
                 cap = sum(lo.col_pt(wid(k)) for k in range(c0, c1 + 1)) - CHECK_PAD_PT - ind
                 nb = ws.cell(r, c1 + 1) if c1 + 1 <= maxc and (r, c1 + 1) not in covered else None
                 text_nb = nb is not None and isinstance(nb.value, str) and nb.value != ""
+                if text_nb and nb.alignment is not None and nb.alignment.horizontal == "right" and not (
+                        nb.alignment.wrap_text) and (r, nb.column) not in top:
+                    # [v0.6.8, PP-08] a short right-aligned neighbour ("--") sits at its own right edge
+                    nb_room = lo.col_pt(wid(nb.column)) - CHECK_PAD_PT
+                    text_nb = lo.text_pt(nb.value, *lo.font_of(nb)[:2]) > nb_room - CLEAR_PT
                 lines = lo.line_widths(cell.value, cap, bold, size) if wrap else [lo.text_pt(cell.value, bold, size)]
                 avail = max(1, int(h // (LINE_PT * size / 9.0))) if wrap else 1
                 # [v0.6.7, item 1] a label-line copy wraps inside its merged cells, so the next page's copy beside it
@@ -158,7 +163,8 @@ def test_layout_check_catches_cut_text(main_wb, lo_profile, tmp_path):
     ws = next(w for w in wb.worksheets if w.oddHeader.center.text.startswith("C. "))
     top, _ = lo._merged_at(ws)
     r = next(r for r in range(2, ws.max_row + 1) if isinstance(ws.cell(r, 1).value, str)
-             and len(ws.cell(r, 1).value) > 80 and (r, 1) not in top and ws.cell(r, 3).value is not None)
+             and len(ws.cell(r, 1).value) > 80 and top.get((r, 1), (1, 2))[1] <= 2
+             and ws.cell(r, 3).value is not None)      # [v0.6.8, PP-08] a label merged across A:B counts too
     al = copy(ws.cell(r, 1).alignment)
     al.wrap_text = False
     ws.cell(r, 1).alignment = al
@@ -352,10 +358,10 @@ def _pdf_pages(path):
 
 
 def test_render_overview_and_charts(main_wb, lo_profile, tmp_path):
-    """Spec v0.6.4 CP-4 to CP-6: the PDF opens with the Overview, then the charts, then the Summary sections. The
-    render workbook (output/phase4/Summary_render_book.xlsx) has Overview and Charts as its first two sheets, both
-    visible, the section sheets after them, and the value sheets the charts read hidden; it carries the nine charts.
-    The Overview prints on at most three pages (counted in a PDF of the Overview alone); its probabilities beyond 5% and
+    """Spec v0.6.4 CP-4 to CP-6: the PDF opens with About These Figures (0F, N47), the Overview, then the charts, then
+    the Summary sections. The render workbook (output/phase4/Summary_render_book.xlsx) has those three as its first
+    sheets, all visible, the section sheets after them, and the value sheets the charts read hidden; it carries the
+    nine charts. About and the Overview print on at most three pages together (counted in a PDF of the two); its probabilities beyond 5% and
     95% read 'under 5%' and 'over 95%' while the variation is illustrative. The charts print at lo.MIN_SCALE or larger
     and fit the page width at LibreOffice's column widths."""
     import zipfile
@@ -366,8 +372,9 @@ def test_render_overview_and_charts(main_wb, lo_profile, tmp_path):
     assert os.path.getsize(pdf) > 10_000
     wb = openpyxl.load_workbook(book)
     names = wb.sheetnames
-    assert names[:2] == ["Overview", "Charts"] and names[2] == "S01", names[:3]
-    assert [wb[n].sheet_state for n in names[:2]] == ["visible", "visible"]
+    # [v0.6.8, N47] About These Figures first, then the Overview and the charts
+    assert names[:3] == ["About These Figures", "Overview", "Charts"] and names[3] == "S01", names[:4]
+    assert [wb[n].sheet_state for n in names[:3]] == ["visible", "visible", "visible"]
     assert wb["Summary"].sheet_state == "hidden" and wb["Distribution"].sheet_state == "hidden"
     assert all(wb[n].sheet_state == "visible" for n in names if re.match(r"^S\d+$", n))
     with zipfile.ZipFile(book) as z:
@@ -381,23 +388,23 @@ def test_render_overview_and_charts(main_wb, lo_profile, tmp_path):
     total = sum(lo.col_pt(widths.get(c, 8.43)) for c in range(1, used + 1))
     assert total * ch.page_setup.scale / 100 <= lo.PAGE_WIDTH_PT, (total, ch.page_setup.scale)
     ov = wb["Overview"]
-    # [v0.6.7, items 1 and 2] the label line and the column-heading row repeat on each table page; the title, then a
-    # page break before the table
+    # [v0.6.7, items 1 and 2] the label line and the column-heading row repeat on each table page; [v0.6.8, N47] the
+    # title, label line, dash legend and table on one page run (no page break: About These Figures holds the text)
     m = re.match(r"^\$(\d+):\$(\d+)$", str(ov.print_title_rows))
     assert m, ov.print_title_rows
     lr, hr = int(m.group(1)), int(m.group(2))
     assert str(ov.cell(lr, 1).value).count(labels.RESPONSE_LABEL) == 1 and ov.cell(hr, 1).value == "Figure"
     assert ov.cell(1, 1).value == "Overview: Scenarios at a Glance"
-    assert [b.id for b in ov.row_breaks.brk] == [lr - 1], [b.id for b in ov.row_breaks.brk]
+    assert (lr, hr) == (2, 4) and not ov.row_breaks.brk, (lr, hr, [b.id for b in ov.row_breaks.brk])
     texts = [ov.cell(r, c).value for r in range(1, ov.max_row + 1) for c in range(3, ov.max_column + 1)]
     assert labels.PROB_UNDER in texts                                 # the synthetic GPA median is under 5%
     probs = [ov.cell(r, c) for r in range(1, ov.max_row + 1) for c in range(3, ov.max_column + 1)
              if ov.cell(r, c).number_format == "0%" and isinstance(ov.cell(r, c).value, (int, float))]
     assert probs and all(0.05 <= x.value <= 0.95 for x in probs)       # the rest are clamped to text
-    # the Overview alone, through LibreOffice: at most three pages ([v0.6.7, item 2])
+    # About These Figures and the Overview, through LibreOffice: at most three pages ([v0.6.7, item 2]; 0F N47)
     only = openpyxl.load_workbook(book)
     for n in list(only.sheetnames):
-        if n != "Overview":
+        if n not in ("About These Figures", "Overview"):
             del only[n]
     p = str(tmp_path / "overview_only.xlsx")
     only.save(p)

@@ -14,16 +14,16 @@ repro_syn_wb), on every config file and on the cell schema:
    change from the parent, the strikeout of an ignored award entry), and no text, formula literal or label uses the
    guardrail vocabulary.
 6. Every label in sw/labels.py appears where spec section 4 requires it: RESPONSE_LABEL on every sheet with
-   response-dependent outputs and in every Summary section; SHOCK_LABEL in every Summary section with a probability
-   or a range and in the Summary header; the 'under 5%' and 'over 95%' display on every probability cell;
-   ASSUMPTION_LABEL in the projected-outcome narrative of exactly the scenarios with a non-zero shift or lift;
-   SEGMENT_SHARE_LABEL in the segment block while the share is assumed; the two range kinds in the README and in every
-   range row label. Every label constant is used by the generator code.
-7. Spec v0.6.4 (CP-5, CP-6): every chart's title is its question and its note carries the section 4 labels that apply
-   (RESPONSE_LABEL always; SHOCK_LABEL for a chart of a probability or a range; ASSUMPTION_LABEL for the yield chart;
-   SEGMENT_SHARE_LABEL where a segment chance is drawn while the share is assumed); no guardrail vocabulary in a
-   title or note; the Overview and the Charts sheet carry RESPONSE_LABEL; under hold_position_rows the note says the
-   medians are not drawn (test 29 checks that no series reads a held row).
+   response-dependent outputs and once in each Summary section's label line ([v0.6.7, item 1]; section A shares the
+   header's line); SHOCK_LABEL in the Summary header and in every section with a probability or a range; the
+   'under 5%' and 'over 95%' display on every probability cell; the narratives carry no labels, and the label line of
+   their section carries ASSUMPTION_LABEL while any scenario sets a non-zero shift or lift; SEGMENT_SHARE_LABEL in the
+   segment section while the share is assumed; the two range kinds in the README and in every range row label. Every
+   label constant is used by the generator code.
+7. Spec v0.6.4 (CP-5, CP-6) and 0E items 1 and 5: every chart's title is its question; each Charts page's label line
+   carries RESPONSE_LABEL once and the labels of its charts (SHOCK_LABEL where a chart shows a probability or a
+   range); each chart note is one or two sentences from the dictionary and carries no label; no guardrail vocabulary
+   in a title, label line or note (test 29 checks that no series reads a held row).
 """
 import glob
 import os

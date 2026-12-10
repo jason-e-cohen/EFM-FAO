@@ -118,7 +118,7 @@ def test_floor_joins_the_rebuild_check(edge_wb, lo_profile):
     from conftest import PHASE2
     from sw import lo
     assert edge_wb["info"]["run"].cfg["trim"]["protect_segment"] == "above_floor"
-    chk = "Trim order: score.floor equals its value at build (protect_segment above_floor)"
+    chk = DD.label("CK-040")
 
     def rows(ws):
         return {ws.cell(r, 1).value: ws.cell(r, 3).value for r in range(1, ws.max_row + 1)}

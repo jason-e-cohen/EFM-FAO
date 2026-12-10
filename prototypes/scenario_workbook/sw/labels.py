@@ -63,8 +63,8 @@ POOL_BE_BELOW_GRID = "below the smallest multiple in the table"
 POOL_YTD_TIE = "a tie between two grid rows goes to the upper row"                                # R4-13
 NOT_USED = "not used"                         # [v0.6.5, P5-2] cells of the whole-JD-program rows (one line each)
 NOT_USED_ENTERING = "not used (the goal covers the entering class only)"                       # CP-2                                                       # R4-12
-ALL_JD_NEEDS_CONTINUING = ("ntr_goal_basis all_jd needs continuing.paying_count and "
-                           "continuing.awards_usd")                                    # R4-11; [v0.6.6, BR-4]
+ALL_JD_NEEDS_CONTINUING = ("the revenue goal counts continuing students, but their paying count or award total is "
+                           "blank")                          # R4-11; [v0.6.6, BR-4]; client-safe text (spec 0F, PP-11)
 NEED_DEPARTURE_NOTE = ("a scenario's need_total departure from need.total is a fixed dollar amount (it does not scale "
                        "with class); need.total itself scales with class")                       # R4-07
 
@@ -131,8 +131,6 @@ CT_FOOTNOTE = ("-- in a row: trimming cannot reach that class size, or it is abo
                "the scenario's expected class shows the scenario without trimming.")
 S_BASE_NOT_COMPUTED = "not computed: a past class has no admitted or enrolled students (see Checks)"    # R51-08
 HISTORY_ZERO = "past class {years} has no admitted or enrolled students; the year-to-year variation is not computed"
-
-# [PD-1.1, C2] the acceptable-range placeholder of a label shared by several scenarios when their ranges differ at build
 
 # Build-time inputs and static figures [v0.6.2, P2-06, P2-07]
 REBUILD_NEEDED = "rebuild needed: differs from its value at build ({build})"
@@ -222,6 +220,13 @@ ABA509_AGREES = "agrees"
 ABA509_DIFFERS = "differs"
 ABA509_CONSISTENT = "consistent"
 ABA509_INCONSISTENT = "inconsistent"
-ABA509_NOT_RUN = "not run: no ABA 509 figures for {y} (aba_509_by_cohort)"
+ABA509_NOT_RUN = "not run: no ABA 509 figures given for {y}"
 ABA509_ALL_AGREE = "report only: the cell data agree with every given 509 figure"
 ABA509_SOME_DIFFER = "report only: {k} of {n} given 509 figures disagree with the cell data (see History)"
+
+# Checks: a scenario's acceptable class range (config.check_class_range and the Checks row; [PD-1.1, C2], [v0.6.7, C7];
+# client text, spec 0F, PP-11)
+RANGE_CHECK_ORDER = "low end above the high end"
+RANGE_CHECK_SUPPORTED = "outside the supported range ({lo} to {hi})"
+RANGE_CHECK_TARGET = "class target outside the range"
+RANGE_CHECK_CAP = "high end above the class cap"

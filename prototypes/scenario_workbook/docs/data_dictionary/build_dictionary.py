@@ -306,12 +306,19 @@ def since_labels(path):
     ws = wb.worksheets[0]
     it = ws.iter_rows(values_only=True)
     head = [str(h or "") for h in next(it)]
-    lab = head.index("revised label") if "revised label" in head else head.index("new label")
-    dfn = head.index("revised definition") if "revised definition" in head else head.index("definition")
-    jc = head.index("Jason") if "Jason" in head else None
+    # [v0.6.8, PP-11] a sheet written by --since itself (v3 on) holds the text as it then stood in "label now" and
+    # "definition now", and the reviewer's marks in "review note"
+    def col(*names):
+        for n in names:
+            if n in head:
+                return head.index(n)
+        raise ValueError(f"{path}: none of the columns {names}")
+    lab = col("revised label", "new label", "label now")
+    dfn = col("revised definition", "definition", "definition now")
+    jc = next((head.index(n) for n in ("Jason", "review note") if n in head), None)
     out = {}
     for r in it:
-        if not r or not r[0]:
+        if not r or not r[0] or str(r[lab] or "") == "(dropped)":     # dropped rows were reported once already
             continue
         out[str(r[0])] = (str(r[lab] or ""), str(r[dfn] or ""), str(r[jc] or "") if jc is not None else "")
     return out

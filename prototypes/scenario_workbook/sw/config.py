@@ -115,6 +115,25 @@ def merged_raw(path, local=None):
     return raw
 
 
+SMALL_CELL_SHOWN = "none"          # [v0.6.8, PP-02] the only small-cell policy the prototype builds
+
+
+def check_small_cell_policy(raw):
+    """[v0.6.8, PP-02] The prototype suppresses no small cell: it shows every cell. A config whose
+    client.small_cell_policy is anything but 'none' is refused until suppression is built (sw.build and sw.reproduce
+    both load through here). Richmond's policy is 'none' (named, authenticated roles; DECISIONS Nov 5); synthetic data
+    have no real students."""
+    v, _ = _get(raw, "client.small_cell_policy")
+    if v is None:
+        return
+    if str(v).strip().lower() != SMALL_CELL_SHOWN:
+        raise ConfigError(
+            f"client.small_cell_policy is {v!r}: small-cell suppression is not built in the prototype, which shows "
+            "every cell, so it builds only a config whose policy is 'none'. Material for anyone other than the "
+            "client's named roles needs the default rule (suppress cells under 10, with complementary suppression) "
+            "applied outside the prototype (methodology section 9).")
+
+
 def validate(raw):
     """Return a validated copy of a config dict with product defaults filled in."""
     cfg = copy.deepcopy(raw)
@@ -123,6 +142,7 @@ def validate(raw):
         missing.append("segments")
     if missing:
         raise ConfigError("missing required config values: " + ", ".join(missing))
+    check_small_cell_policy(cfg)
 
     for k, v in DEFAULTS.items():
         if k not in cfg:
@@ -437,10 +457,10 @@ def check_class_range(cfg, lo, hi, target, cap=None):
     return "OK"
 
 
-RANGE_CHECK_ORDER = "low end above the high end"
-RANGE_CHECK_SUPPORTED = "outside the supported range ({lo} to {hi})"
-RANGE_CHECK_TARGET = "class target outside the range"
-RANGE_CHECK_CAP = "high end above the class cap"                                     # [v0.6.7, C7]
+RANGE_CHECK_ORDER = labels.RANGE_CHECK_ORDER               # the texts live in sw/labels.py (spec 0F, PP-11)
+RANGE_CHECK_SUPPORTED = labels.RANGE_CHECK_SUPPORTED
+RANGE_CHECK_TARGET = labels.RANGE_CHECK_TARGET
+RANGE_CHECK_CAP = labels.RANGE_CHECK_CAP                                             # [v0.6.7, C7]
 
 
 def continuing_ntr(cfg, tuition):

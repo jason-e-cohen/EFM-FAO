@@ -302,13 +302,14 @@ def test_new_checks_rows_ok_on_the_built_workbook(main_wb, edge_wb):
     for bundle in (main_wb, edge_wb):
         rows = _check_rows(bundle["values"]["Checks"])
         for (chk, scope), v in rows.items():
-            if isinstance(chk, str) and (chk.startswith("Trim") or chk == DD.label("CK-044")
+            if isinstance(chk, str) and (chk.startswith("Trimming") or chk == DD.label("CK-044")
                                          or chk == DD.label("CK-035")):
                 assert v == "OK", (chk, scope, v)
     rows = _check_rows(edge_wb["values"]["Checks"])
-    budget = [v for (c, s), v in rows.items() if isinstance(c, str) and c.startswith("Spend against budget_total")]
+    budget = [v for (c, s), v in rows.items() if isinstance(c, str) and c == DD.label("CK-029")]
     assert budget and all(v.startswith(("OK: merit $", "merit $")) for v in budget)
-    rec = [v for (c, s), v in rows.items() if isinstance(c, str) and c.startswith("History reconciliation")]
+    rec = [v for (c, s), v in rows.items() if isinstance(c, str) and c.startswith("History reconciliation") and "509" not in c
+           and "client-reported" not in c]
     assert sum(v.startswith("grid-implied $") for v in rec) == 2 and sum(v.startswith("not run") for v in rec) == 1
 
 
@@ -342,7 +343,7 @@ def test_checks_flag_rebuild_stale_and_scope_error(main_wb, lo_profile):
     rows = _check_rows(vals["Checks"])
     rb = labels.REBUILD_NEEDED
     assert rows[(DD.label("CK-037"), "Inputs")] == rb.format(build="166")
-    assert rows[("Trim order: trim.protect_segment equals its value at build", "Inputs")] == rb.format(
+    assert rows[(DD.label("CK-038"), "Inputs")] == rb.format(
         build="below_threshold")
     assert rows[(DD.label("CK-041"), "Out-of-state incentive")] == rb.format(
         build="priority")

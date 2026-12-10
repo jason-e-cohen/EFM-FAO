@@ -1,7 +1,7 @@
 # EFA + FAO scenario workbook: quickstart and how-to guide
 
 **For:** an analyst picking this project up cold, a year from now or for a new client. You should be comfortable with Excel, a terminal and basic statistics; you do not need to have read anything else first.
-**State described:** December 8, 2026: polish pass (spec 0E) built on synthetic data, not yet reviewed or committed; last accepted: PD-1 with its fix pass PD-1.1 (tag `pd1-accepted`, build `84323e731d76`). The state lines below give each phase since Phase 4. Section 11 says how to keep this guide current.
+**State described:** December 10, 2026: polish fix pass (spec 0F) built on synthetic data, not yet reviewed or committed; the polish pass (spec 0E) is reviewed and committed as a checkpoint (`d0a5b3a`); last accepted: PD-1 with its fix pass PD-1.1 (tag `pd1-accepted`, build `84323e731d76`). The state lines below give each phase since Phase 4. Section 11 says how to keep this guide current.
 **Companion:** `guides/Methods_Reference.md` explains the equations and tests in depth. This guide tells you what to do; that one tells you why it is right.
 
 ### State lines
@@ -13,7 +13,8 @@
 | Phase 5.1 | Nov 23 to 30 | Two-part year-to-year variation (s_year plus s_base); approved label review v2 applied; Baseline comparison as scenario minus Baseline; 0C cleanup | Accepted Dec 3, tag `phase5-accepted` | `944f1c404a6a` | `Reviews, Audits, and Specs/Report_Phase5_1_Build.md`, `Review_Phase5_1_Build.md` |
 | PD-1 | Dec 3 | Spec 0D: acceptable class range and the chance below it, continuing revenue from two inputs, projected admit rate, gap to the revenue goal, percentile-target tiers, client-reported percentiles, `--config-local`, `prep/segment_shares.py`, LSAT-only hold, scenario descriptions, incentive rows by case, live copies of the variation label | Checkpoint commit `40056a5`; accepted with PD-1.1 on Dec 8 | `4f167fc5e8e0` | `Reviews, Audits, and Specs/Report_PD1_Build.md` (guide edits in its Appendix A), `Review_PD1_Build.md` |
 | PD-1.1 | Dec 6 | Excel's 255-character limit on quoted text (`sw/xltext.py`); per-scenario `class_range`; segment allocation that matches the state file's counts; case-insensitive path refusals; Checks row for negative continuing revenue | Accepted Dec 8, tag `pd1-accepted` (desktop Excel for Mac: 62,243 formula cells, 0 mismatches, 0 formula differences) | `84323e731d76` | `Reviews, Audits, and Specs/Report_PD1_1_Build.md`, `Review_PD1_1_Build.md` |
-| Polish pass | Dec 8 | Spec 0E: label line once per printed page; new Overview; universal table format with "--" for intentional blanks and bold runs; Summary and Charts rewording; Levers renamed What-If; range labels without numbers; new Checks rows; label review v3 | Built on synthetic data (build c5ba63146164); not reviewed, not committed | 449 passed, 3 skipped with the fixture; 379 and 73 without; mutation 257 of 257 Python, 211 of 211 Excel after reruns; see `Reviews, Audits, and Specs/Report_Polish_Build.md` section 3 | `Reviews, Audits, and Specs/Report_Polish_Build.md` |
+| Polish pass | Dec 8 | Spec 0E: label line once per printed page; new Overview; universal table format with "--" for intentional blanks and bold runs; Summary and Charts rewording; Levers renamed What-If; range labels without numbers; new Checks rows; label review v3 | Checkpoint commit `d0a5b3a`; reviewed (PP-01 to PP-20), not accepted | c5ba63146164 | `Reviews, Audits, and Specs/Report_Polish_Build.md`, `Review_Polish_Build.md` |
+| Polish fix pass | Dec 10 | Spec 0F: About These Figures sheet before the Overview, Overview as one table with frozen panes; the class-target and plausible-span sentences; mutation statuses (`timeout`, `--standing`); small-cell refusal; `--config-local` in the Excel check; print fixes (one-point band, bold runs, footnotes, "--" alignment, page n of N, charts); Checks text client-safe, label review v4; test 35 | Built on synthetic data; not reviewed, not committed; desktop Excel not run | `067384196fbb` | `Reviews, Audits, and Specs/Report_Polish_Fix_Build.md` |
 
 ---
 
@@ -43,7 +44,7 @@
 
 **The bigger picture.** The workbook is one piece of a larger design (`02_methodology_v2.8.md`): an estimation pipeline that measures how enrollment responds to aid (from randomized tests or natural experiments), and an optimizer that proposes award grids. Those are specified but not built. Until a school has that evidence, the workbook's response to award changes is a **placeholder the client chooses**, and every printed page that shows figures depending on it carries, once, the label "Response based on client-input".
 
-**First client.** University of Richmond School of Law (2027 entering class). Richmond gave us its consultant's scenario workbook (the "Yellow Arrows" or "YA" file), which we use as a validation fixture: our workbook reproduces its scenarios exactly ("reproduce mode"). Richmond's own cell data have not yet arrived (`DECISIONS.md`, OD-18); every build so far is on synthetic data.
+**First client.** University of Richmond School of Law (2027 entering class). Richmond gave us its consultant's scenario workbook (the "Yellow Arrows" or "YA" file), which we use as a validation fixture: our workbook reproduces its scenarios exactly ("reproduce mode"). Richmond's own cell data have not yet arrived (`DECISIONS.md`, OD-18); every live build so far is on synthetic data. Reproduce builds (validation only) read the fixture on Jason's Mac and write only under the git-ignored `output/`.
 
 ---
 
@@ -55,7 +56,7 @@ Top level (`~/projects/EFA_FAO`):
 |---|---|---|
 | `CLAUDE.md` | Project rules, file map, deferred features. Claude Code reads it first in every session | Always; read the Rules section before touching client data |
 | `DECISIONS.md` | Every decision by date, with the reason and IDs; open questions at the end | When you wonder "why is it like this?" |
-| `Prototype_Spec_Scenario_Workbook_v0.6.md` | The build specification. Sections 0A to 0E are amendments; **the latest governs** where they differ (0E for presentation, 0D for the Richmond pre-delivery changes, 0C for year-to-year variation) | When building or changing the workbook |
+| `Prototype_Spec_Scenario_Workbook_v0.6.md` | The build specification. Sections 0A to 0F are amendments; **the latest governs** where they differ (0F the polish fix pass, 0E for presentation, 0D for the Richmond pre-delivery changes, 0C for year-to-year variation) | When building or changing the workbook |
 | `02_methodology_v2.8.md` | The full method, including the unbuilt pipeline; Appendix F defines every metric | When you need a definition or the bigger design |
 | `01_executive_read_v2.8.md`, `03_technical_roadmap_v2.8.md` | Short summary; build plan, annual cycle (5B), reproducibility (5C) | Planning |
 | `Reviews, Audits, and Specs/` | Build reports and independent reviews of each phase, the audits, the S1 requirements, Jason's PDF notes (`PDF_Notes_Dec02.md`), the Richmond call notes (the Yellow Arrows assessment there is git-ignored) | Understanding why a rule exists |
@@ -80,7 +81,7 @@ Inside `prototypes/scenario_workbook/`:
 | `requirements.lock` | Exact package versions |
 | `sw/` | The program (module table in the README) |
 | `prep/segment_shares.py` | Data preparation: splits cells into segment and non-segment cells from client state counts (5.4) |
-| `tests/` | Tests 0 to 33, the mutation check with its mutant lists, and the Excel comparison script |
+| `tests/` | Tests 0 to 35 (20 is the mutation check, run on demand), the mutant lists, and the Excel comparison script |
 | `output/` | Everything generated. Git-ignored, because builds from client data contain client values |
 
 ---
@@ -95,9 +96,9 @@ You need: a Mac (the project environment `.venv` is a macOS build), Python 3.12,
    cd ~/projects/EFA_FAO
    ```
    The repository is private; you need access from Jason.
-2. **Python environment.** If `.venv` is missing or broken, create it and install the locked versions:
+2. **Python environment.** If `.venv` is missing or broken, create it with conda, as `CLAUDE.md` says, and install the locked versions:
    ```bash
-   python3.12 -m venv .venv
+   conda create -y -p ./.venv python=3.12
    .venv/bin/pip install -r prototypes/scenario_workbook/requirements.lock
    ```
 3. **LibreOffice.** `brew install --cask libreoffice`. It is not put on your PATH; `config/tools.yaml` holds its path (`/Applications/LibreOffice.app/Contents/MacOS/soffice`) and the acceptance version (26.8.3.1). Test 10 fails when the installed version differs; 24.2 rounds one probe cell differently (see 9).
@@ -107,7 +108,7 @@ You need: a Mac (the project environment `.venv` is a macOS build), Python 3.12,
    cd prototypes/scenario_workbook
    ../../.venv/bin/python -m pytest tests -q
    ```
-   At the last accepted build (PD-1.1), without the client fixture 359 tests passed and 73 skipped (the fixture tests); with it (`YA_FIXTURE_PATH`), 429 passed and 3 skipped (Baseline figures the client file cannot supply) (`Report_PD1_1_Build.md`). The polish pass changes these counts; the current ones are in `Reviews, Audits, and Specs/Report_Polish_Build.md` section 3 and the README. A full run with the fixture takes about seven minutes.
+   At the last accepted build (PD-1.1), without the client fixture 359 tests passed and 73 skipped (the fixture tests); with it (`YA_FIXTURE_PATH`), 429 passed and 3 skipped (Baseline figures the client file cannot supply) (`Report_PD1_1_Build.md`). Later passes change these counts; the current ones are in the latest build report (`Reviews, Audits, and Specs/Report_Polish_Fix_Build.md`). A full run with the fixture takes about seven minutes.
 
 **Shell tip.** When pasting command blocks into zsh, do not include `# comments` after commands; zsh passes them as arguments.
 
@@ -123,13 +124,14 @@ This walks through the whole loop on data that is not confidential.
    ../../.venv/bin/python -m sw.build --config config/synthetic.yaml --data synthetic --seed 101 \
      --scenarios config/scenarios_synthetic.yaml --out output/ --pdf --sentinel
    ```
-   It writes, under `output/synthetic/2027/<build_id>/`: `workbook.xlsx` (the deliverable form), `workbook_charts.json` (the chart specification the PDF render uses), `workbook_sentinel.xlsx` (every stored value set to -999, for the Excel check) and the Summary PDF (`workbook_sentinel_Summary.pdf` when built with `--sentinel`, else `workbook_Summary.pdf`).
-2. **Read the PDF first.** It is what a client reads: the Overview ("Overview: Scenarios at a Glance": key terms, one line per scenario, what shapes these figures, then the headline table; up to three pages), the Charts, then the Summary ("Summary of the Proposed Scenarios", sections A to H, the scenarios in words, Definitions, Notes on method). Each printed page carries one grey label line under its header with the labels that apply: "Response based on client-input" always; the year-to-year variation label and the fixed-plan note where the page shows chances or likely ranges; the segment label where segment figures appear. A value left out on purpose prints "--".
-3. **Read the workbook.** Open `workbook.xlsx`. Start at `README`, then `Overview` and `Summary`. Inputs are blue cells on `Inputs` and on the `What-If` sheet (renamed from "Levers" in the polish pass; in formulas it is quoted, `'What-If'!A1`). Everything else is a formula. `Checks` must show OK (integrity, not opinions about awards). Among its rows: the class against the cap and acceptable range, each scenario's range (CK-052), negative continuing revenue under `all_jd` (CK-053) and, since the polish pass, a cut in a score band whose class-size column is left off the print (CK-054), groups whose yield the yield what-if pushes past its floor or cap (CK-055; this replaced the printed clip table) and a past class with no admitted or enrolled students (CK-056). `RunLog` records the build id, code hash, data hash, config paths and hashes, and package versions.
+   With `--sentinel` it writes the sentinel copy only, under `output/synthetic/2027/<build_id>/`: `workbook_sentinel.xlsx` (every stored value set to -999, for the Excel check), `workbook_sentinel_charts.json` (the chart specification the PDF render uses) and `workbook_sentinel_Summary.pdf` (rendered from a LibreOffice recalculation of the sentinel copy). It does not write `workbook.xlsx`. For the deliverable form, run the same command without `--sentinel` into the same folder: it writes `workbook.xlsx`, `workbook_charts.json` and `workbook_Summary.pdf` under the same build id.
+2. **Read the PDF first.** It is what a client reads: About These Figures (key terms, one line per scenario, what shapes these figures), the Overview ("Overview: Scenarios at a Glance": one label line, the "--" legend and the headline table; with About, up to three pages), the Charts, then the Summary ("Summary of the Proposed Scenarios", sections A to G, the scenarios in words, H technical detail, Definitions, Notes on method). Every footer reads "page n of N" over the whole PDF. Each printed page carries one grey label line under its header with the labels that apply: "Response based on client-input" always; the year-to-year variation label and the fixed-plan note where the page shows chances or likely ranges (About prints the note as a paragraph instead); the segment label where segment figures appear; "Includes client-input assumptions" while any scenario sets a yield shift or application lift. A value left out on purpose prints "--". A class target outside the tested sizes is named in a sentence under What shapes these figures.
+3. **Read the workbook.** Open `workbook.xlsx`. Start at `README`, then `About These Figures`, `Overview` (its panes are frozen at the table header) and `Summary`. Inputs are blue cells on `Inputs` and on the `What-If` sheet (renamed from "Levers" in the polish pass; in formulas it is quoted, `'What-If'!A1`). Everything else is a formula. `Checks` must show OK (integrity, not opinions about awards). Among its rows: the class against the cap and acceptable range, each scenario's range (CK-052), negative continuing revenue under `all_jd` (CK-053) and, since the polish pass, a cut in a score band whose class-size column is left off the print (CK-054), groups whose yield the yield what-if pushes past its floor or cap (CK-055; this replaced the printed clip table) and a past class with no admitted or enrolled students (CK-056). `RunLog` records the build id, code hash, data hash, config paths and hashes, and package versions.
 4. **Prove Excel agrees with Python.** Open `workbook_sentinel.xlsx` in Excel. Excel recalculates on open, replacing every -999. Use Save As to save a copy in the same folder, then:
    ```bash
    ../../.venv/bin/python tests/compare_excel_saved.py output/synthetic/2027/<build_id>/<your copy>.xlsx
    ```
+   For a client build made with a local config, pass the same local config and data: `tests/compare_excel_saved.py <your copy>.xlsx --config-local <client data folder>/config/<client>.local.yaml --data <cells.csv>`. The script refuses a local config inside the repository and refuses to run without one when RunLog names one.
    You want 0 value mismatches, 0 cells still at -999 and 0 formula differences. The script refuses files that are not a recalculated sentinel of the current build id, so it cannot pass by accident. A formula difference matters even when values agree: PD-1's desktop check found Excel had rewritten seven label formulas whose quoted text exceeded 255 characters (`DECISIONS.md` Dec 6); since PD-1.1 every formula passes through `sw/xltext.py`, which splits such text.
 5. **Try a lever.** On the What-If sheet, change a scenario's admit rate, award or acceptable class range, let Excel recalculate, and watch the Summary. The chances within and below the range follow a range edit; the range rows in Summary section A show each scenario's range. `Checks` says "rebuild needed" if you change something fixed at build (for example the median threshold), and flags a range that is out of order, outside the supported range, above the cap or not holding the class target; the chances for that scenario then print "--".
 
@@ -143,19 +145,19 @@ Plan on two to four weeks, most of it waiting for data. Do the steps in order.
 
 ### 5.1 Confidentiality first
 - Create the client's data folder **outside** the code folder (the convention is `~/client_data/<client>/`, read only by Claude Code on Jason's Mac). Client data, fixtures and client workbooks never go into git, Supabase, a public link or another client's work (`CLAUDE.md`, Rules).
-- Agree the small-cell policy in writing. The default suppresses groups under 10; a client may elect to show small cells to named, authenticated roles. Record the sign-off in the SOW (methodology section 9).
+- Agree the small-cell policy in writing. The default suppresses groups under 10, with complementary suppression; a client may elect to show small cells to named, authenticated roles. Record the sign-off in the SOW (methodology section 9). The prototype suppresses nothing: it shows every cell, and `sw.build` and `sw.reproduce` refuse a config whose `client.small_cell_policy` is anything but `none`. A client under the default rule, and any public or marketing material, needs suppression applied outside the prototype.
 - Check before sharing anything outside Frankel that it contains no other client's information.
 
 ### 5.2 Request the data
 Generate the data request from `efa_fao/docs/data_request_v3/`:
 ```bash
 cd ~/projects/EFA_FAO/efa_fao/docs/data_request_v3
-../../../.venv/bin/python build_request.py --program law --institution "<Institution>" --date "<date>" --due "<date>"
+python build_request.py --program law --institution "<Institution>" --date "<date>" --due "<date>"
 ```
-(`--program undergraduate` for a college.) The generator needs `python-docx`, which the project `.venv` does not have; use the Python the data-request README names (`DECISIONS.md` Dec 6, PD1-06). For the scenario workbook you need, at minimum: cell-level applications, admits, award and enrollees for three cohorts; published tuition by year; the class target, cap and acceptable range; need and other aid totals; for a whole-school revenue goal, the paying continuing-student count and their award total; state-level counts if a geographic segment matters; weekly complete applications at or above the pool threshold if pool growth to date matters. Ask for test-score bands **by each student's highest score** (the ABA 509 basis; see 5.5).
+(`--program undergraduate` for a college.) The command is the one the data-request README gives: a `python` with `python-docx`, `openpyxl` and `pyyaml` installed. The project `.venv` lacks `python-docx` (`DECISIONS.md` Dec 6, PD1-06), so do not run it with `../../../.venv/bin/python`. For the scenario workbook you need, at minimum: cell-level applications, admits, award and enrollees for three cohorts; published tuition by year; the class target, cap and acceptable range; need and other aid totals; for a whole-school revenue goal, the paying continuing-student count and their award total; state-level counts if a geographic segment matters; weekly complete applications at or above the pool threshold if pool growth to date matters. Ask for test-score bands **by each student's highest score** (the ABA 509 basis; see 5.5).
 
 ### 5.3 Write the client config
-Copy `config/richmond.yaml` to `config/<client>.yaml` and edit every value; there are no product defaults, and a missing required value stops the build with a message.
+Copy `config/richmond.yaml` to `config/<client>.yaml` and edit every value. A missing required value stops the build with a message. Some optional keys have product defaults (`sw/config.py` `DEFAULTS`: for example `unscored_in_median: excluded`, `pooling_min_admits: 30`, `budget_basis: total_aid`, `ntr_goal_basis: entering_y1`, `trim.protect_segment: below_threshold`); set them explicitly when the client's policy differs.
 
 **Committed config and local config.** The committed config holds only the client's stated policy settings and public figures. Anything taken from the client's files, and financial figures (`continuing.*`, `ntr_target`, `ntr_goal_basis: all_jd`, `pool_ytd_growth`, `client_reported_by_cohort`), go in a local config in the client's data folder, merged at build:
 ```bash
@@ -172,7 +174,7 @@ The fields that matter most:
 | `tuition_by_cohort`, `tuition_base`, `tuition_by_year_usd` | Published tuition by cohort; base-cycle tuition; the plan-year figure in dollars if the client gives one | Using a percentage when the client quoted dollars |
 | `score.bands`, `pool_threshold`, `floor`, `percentile_targets` | The client's own bands; the score above which pool growth applies; the floor; targets as `{q, t}` with each `t` a band bound. The first median target and the 25th percentile are headline rows; the other targets standard | A target `t` that is not a band bound (the loader rejects it) |
 | `class.cap`, `target`, `range`, `supported_range`, `what_if` | Hard cap; planned class; the acceptable class `[lo, hi]`; the tested range of targets; sizes for the class-size table. The loader requires lo <= target <= hi <= cap. A legacy `class.band` loads as `[target - band, target + band]` | Target above cap, or a range past the cap |
-| `class.plausible_range` | Optional display text: plausible outcomes, shown beside the acceptable range in the Overview narrative and the definitions. No calculation reads it | Treating it as a constraint |
+| `class.plausible_range` | Optional display text: plausible outcomes, printed beside the acceptable range and the cap on About These Figures, only when set. No calculation reads it | Treating it as a constraint |
 | `need.total`, `reference_class` | Need aid and the class it was budgeted for | |
 | `ntr_target`, `ntr_goal_basis` | The revenue goal; `entering_y1` (first-year revenue of the entering class) or `all_jd` (whole school). Under `all_jd` give `continuing.paying_count` (continuing students without a full-tuition award) and `continuing.awards_usd` (their award total); continuing revenue is derived at each scenario's tuition. `continuing_ntr_usd` is rejected | Entering a fixed continuing-revenue figure |
 | `risk.common_shock_sd`, `shock_source` | s_year, the public part of year-to-year variation (law 0.11) and its source (`public`); the build adds s_base from the client's own history | Using the law value for an undergraduate client (the label's wording is law-specific; undergraduate wording is deferred) |
@@ -186,7 +188,7 @@ The build reads a long table, one row per cell x cohort:
 `cell_id, residency, segment, score_lo, gpa_class, cohort, apps, admits, award_usd, enrolled`.
 `residency` is `in` or `out`; `segment` is blank or the configured segment name; `score_lo` is the band's lower bound (blank if unscored). Any other column is rejected, which keeps protected attributes out.
 
-If the client gives state-level counts, split each cell of the segment's residency into segment and non-segment parts with `prep/segment_shares.py` (outside `sw/`; inputs and output outside the repository, which it enforces):
+If the client gives state-level counts, split each cell of the segment's residency into segment and non-segment parts with `prep/segment_shares.py` (outside `sw/`). Keep its inputs and output in the client data folder: it refuses an output path inside the repository; it does not check where the inputs are, so that is on you:
 ```bash
 ../../.venv/bin/python prep/segment_shares.py --cells <cells.csv> --states <states.csv> --segment <segment name> \
   --members <state codes> --in-state <state codes> --out <client data folder>/<date>_prep/cells_segmented.csv
@@ -197,7 +199,7 @@ Per cohort and stage (applications, admits, enrolled) it allocates the state fil
 Build once and read the **History** sheet's 509 reconciliation (and the client-reported block if given) and the **Checks** sheet. For Richmond the check found that the client workbook's lower LSAT bands disagree with the published 509 percentiles. That is why the LSAT median and percentile rows are held until the score basis is confirmed (OD-14). A past class with no admitted or enrolled students leaves s_base and s "not computed" and Checks names it (CK-056). Do not skip this.
 
 ### 5.6 Write the scenarios
-`config/scenarios_<client>.yaml`: Baseline first (latest-cohort rates and awards), then children that name a parent and change only what differs (pool multiplier, tuition, class target, acceptable class range `class_range: [lo, hi]`, incentive, yield shift, per-cell overrides). Each scenario may carry a `description`: one line of plain text, at most 200 characters, printed on the Overview and the What-If sheet. Write descriptions with the client. Use `config/scenarios_synthetic.yaml` as the pattern. A client's own scenarios are entered in a run-time file outside git; a client workbook used as a fixture is never copied into the repository.
+`config/scenarios_<client>.yaml`: Baseline first (latest-cohort rates and awards), then children that name a parent and change only what differs (pool multiplier, tuition, class target, acceptable class range `class_range: [lo, hi]`, incentive, yield shift, per-cell overrides). Each scenario may carry a `description`: one line of plain text, at most 200 characters, printed on About These Figures and the What-If sheet. Write descriptions with the client. Use `config/scenarios_synthetic.yaml` as the pattern. A client's own scenarios are entered in a run-time file outside git; a client workbook used as a fixture is never copied into the repository.
 
 ### 5.7 Build, check, review
 Build with `--pdf --sentinel`, run the desktop Excel check (4, step 4) on a Mac **and** on Windows, read the PDF page by page, then get an independent review (8) before anything is sent.
@@ -219,15 +221,15 @@ The annual cycle is in the roadmap (section 5B). In practice:
 
 A checklist. All of it, every time.
 
-- [ ] The full suite passes on the Mac `.venv`, with and without the fixture where one applies; the mutation check (Python and Excel) catches every mutant.
+- [ ] The full suite passes on the Mac `.venv`, with and without the fixture where one applies. The mutation check, both modes run one after the other on an otherwise idle machine, leaves no mutant unresolved: `tests/mutation_check.py --standing` and `--excel --standing` print "unresolved: none". A `timeout` is not a catch; rerun it with `--only` until a test catches it.
 - [ ] The desktop Excel check passes on this exact build id, on Mac **and** Windows Excel: 0 value mismatches, 0 cells at -999, 0 formula differences. (Windows Excel has not yet checked any build.)
 - [ ] `Checks` shows OK, or every message is explained; the History 509 reconciliation has been read and any disagreement explained or held.
-- [ ] Every printed page carries its label line once: "Response based on client-input" verbatim, the variation label and fixed-plan note where chances or ranges appear, the segment label where segment figures appear. Probabilities near 0 or 1 read "under 5%" or "over 95%". Intentional blanks read "--".
+- [ ] Every printed page carries its label line once: "Response based on client-input" verbatim, the variation label and fixed-plan note where chances or ranges appear (About prints the note as a paragraph), the segment label where segment figures appear, the client-input assumptions label while any scenario sets a shift or lift. Probabilities near 0 or 1 read "under 5%" or "over 95%". Intentional blanks read "--".
 - [ ] Held rows are held (LSAT figures under `hold_position_rows`); GPA figures show.
 - [ ] Client values sit in the local config and the run-time scenario file, not in git.
 - [ ] Every client string added or changed since the last approved label sheet has been approved (8, "Client text").
 - [ ] An independent review has been done (8) and its findings resolved.
-- [ ] No other client's information is in the file; the small-cell policy matches the client's written election.
+- [ ] No other client's information is in the file; the small-cell policy matches the client's written election (the prototype builds only under `none`; anyone outside the client's named roles gets suppressed material, prepared outside the prototype).
 - [ ] Jason has reviewed the workbook and the PDF. Nothing client-facing goes out without human review.
 
 ---
@@ -247,9 +249,9 @@ The cycle for each phase: **spec change, then build, then review, then decisions
 
 **Client text.** Every client-visible label, definition, section, order and tier comes from `docs/data_dictionary/dictionary.csv` (spec 0B CP-1). Bold runs are marked `**...**` in the CSV and written as Excel rich text. A wording change is a CSV edit and a rebuild. After a pass that adds or changes client text, write the label sheet for Jason against the last approved one:
 ```bash
-../../.venv/bin/python docs/data_dictionary/build_dictionary.py --review --since output/client_labels_review_v2.xlsx
+../../.venv/bin/python docs/data_dictionary/build_dictionary.py --review --since output/client_labels_review_v3.xlsx
 ```
-It writes `output/client_labels_review_v3.xlsx`: every client-visible row with its text as reviewed then and now, what changed, and rows dropped since (spec 0E item 7). `--check` reports whether `Data_Dictionary.md` is current.
+It writes the next version, `output/client_labels_review_v4.xlsx`: every client-visible row with its text as reviewed then and now, what changed, and rows dropped since (spec 0E item 7, 0F item 9). The Checks sheet ships to the client, so every Checks row is client-safe text. `--check` reports whether `Data_Dictionary.md` is current.
 
 Rules that matter in every session: the spec is the brief (the latest amendment governs); report test failures rather than tuning to pass; keep fixture and client values out of everything except `output/` and the client data folder; decisions go in `DECISIONS.md` with a date and reason.
 
@@ -272,6 +274,8 @@ Rules that matter in every session: the spec is the brief (the latest amendment 
 | s_base reads "not computed" | A History class has no admitted or enrolled students (CK-056) | Check the cell data for that cohort |
 | `prep/segment_shares.py` warns about a gap | The cell file's and the state file's residency totals differ by more than 2% | Find the cause (applicants with no state, coding) before using the split |
 | Mutation run stops | Memory | `--jobs 2` |
+| Mutation report lists timeouts | The machine was loaded (another suite, mutation run or LibreOffice job), or the mutant makes a test hang | Rerun those IDs with `--only` on an idle machine, then `--standing` |
+| Config error "small-cell suppression is not built" | `client.small_cell_policy` is not `none` | The prototype shows every cell; set `none` only for a client whose named roles may see every cell, otherwise suppress outside the prototype |
 | zsh errors like `command not found: not` | Comments pasted after commands | Paste commands without `#` comments |
 
 ---
@@ -297,11 +301,12 @@ Rules that matter in every session: the spec is the brief (the latest amendment 
 | Pool strip, yield strip | Tables of outcomes across pool multipliers and yield shifts |
 | Year-to-year variation (s) | A common shock to all yields in a cycle: s = sqrt(s_year^2 + s_base^2), s_year public (law 0.11), s_base the uncertainty in the client's own starting point |
 | Label line | One grey line under each printed page's header carrying the required labels once |
+| About These Figures | The first printed sheet: key terms, the scenarios in words, what shapes these figures |
 | "--" | A value left out on purpose: not applicable to this scenario |
 | Local config | The client file outside the repository merged at build with `--config-local` |
 | Reproduce mode | Running the client's own workbook scenarios through our ledger to prove we match it |
 | Sentinel copy | A workbook whose stored values are all -999, so an Excel check cannot pass without recalculation |
-| Mutation check | Deliberately breaking one formula at a time to prove the tests notice |
+| Mutation check | Deliberately breaking one formula at a time to prove the tests notice; a mutant is caught only when a test fails (a timeout is not a catch) |
 | Fixture | The client's workbook used only for validation; it stays on the Mac |
 | "Response based on client-input" | The label on pages with figures that depend on assumed, not estimated, price sensitivity |
 

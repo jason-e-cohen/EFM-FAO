@@ -73,7 +73,7 @@ evidence_tolerance_usd: 2500
 segments:
   - name: priority
     within: {residency: out}
-    members_label: synthetic priority segment
+    members_label: synthetic target states
     share_source: assumed
 
 trim:

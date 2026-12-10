@@ -1,7 +1,7 @@
 # EFA + FAO scenario evaluator: methods reference
 
 **For:** a statistician, econometrician or data scientist who needs to understand, audit or defend what the scenario workbook computes. It assumes probability, regression and some causal inference; it assumes nothing about admissions.
-**State described:** December 8, 2026: polish pass (spec 0E) built on synthetic data, not yet reviewed or committed; last accepted: PD-1 with its fix pass PD-1.1 (tag `pd1-accepted`, build `84323e731d76`). Spec `Prototype_Spec_Scenario_Workbook_v0.6.md` v0.6.7 (amendments 0A to 0E; the latest governs where they differ), methodology `02_methodology_v2.8.md` (with its BR and N amendments), decisions to Dec 8 in `DECISIONS.md`.
+**State described:** December 10, 2026: polish fix pass (spec 0F) built on synthetic data, not yet reviewed or committed; polish pass (spec 0E) reviewed and committed as a checkpoint (`d0a5b3a`); last accepted: PD-1 with its fix pass PD-1.1 (tag `pd1-accepted`, build `84323e731d76`). Spec `Prototype_Spec_Scenario_Workbook_v0.6.md` v0.6.8 (amendments 0A to 0F; the latest governs where they differ), methodology `02_methodology_v2.8.md` (with its BR and N amendments), decisions to Dec 9 in `DECISIONS.md`.
 **Companion:** `guides/Guide_Quickstart_and_HowTo.md` (how to run it). This document says what is computed, under what assumptions, and how we know the code computes it.
 
 **Authority.** This reference explains; it does not define. Where it and the spec or methodology differ, the spec (its latest amendment first) and methodology Appendix F win, and this reference has a bug.
@@ -15,7 +15,8 @@
 | Phase 5.1 | Nov 23 to 30 | Two-part s = √(s_year² + s_base²) in every variance (spec 0C); Baseline comparison as scenario minus Baseline | Accepted Dec 3, tag `phase5-accepted` | `944f1c404a6a` | `Report_Phase5_1_Build.md`, `Review_Phase5_1_Build.md` |
 | PD-1 | Dec 3 | Acceptable class range and P(class < lo); continuing revenue derived from two inputs at each scenario's tuition; projected admit rate; gap to the revenue goal; incentive figures under every case; client-reported percentiles; hold narrowed to LSAT figures (spec 0D) | Accepted with PD-1.1 | `4f167fc5e8e0` | `Report_PD1_Build.md`, `Review_PD1_Build.md` |
 | PD-1.1 | Dec 6 | Per-scenario acceptable range; segment allocation that reproduces the state file's counts; quoted text in formulas split at 255 characters (no figure changed) | Accepted Dec 8, tag `pd1-accepted` | `84323e731d76` | `Report_PD1_1_Build.md`, `Review_PD1_1_Build.md` |
-| Polish pass | Dec 8 | Presentation (spec 0E); no computed figure changed. Display rules: "--" for figures left out on purpose (including chances on a flagged range), labels once per printed page; new Checks rows CK-054 to CK-056 and the cap condition on the range check | Built; not reviewed or committed | See `Report_Polish_Build.md` section 3 | `Reviews, Audits, and Specs/Report_Polish_Build.md` |
+| Polish pass | Dec 8 | Presentation (spec 0E); no computed figure changed. Display rules: "--" for figures left out on purpose (including chances on a flagged range), labels once per printed page; new Checks rows CK-054 to CK-056 and the cap condition on the range check | Checkpoint commit `d0a5b3a`; reviewed (PP-01 to PP-20), not accepted | `c5ba63146164` | `Report_Polish_Build.md`, `Review_Polish_Build.md` |
+| Polish fix pass | Dec 10 | Presentation and assurance (spec 0F); no computed figure changed. About These Figures sheet; a sentence naming a class target outside the supported range; the plausible-span sentence only when set; small-cell policies other than `none` refused; mutation timeouts never counted as caught | Built; not reviewed or committed | `067384196fbb` | `Report_Polish_Fix_Build.md` |
 
 Reports are in `Reviews, Audits, and Specs/` unless marked.
 
@@ -33,7 +34,7 @@ Reports are in `Reviews, Audits, and Specs/` unless marked.
 | | 6. The stochastic model and closed forms | How expected counts become probabilities and ranges |
 | | 7. Strips, tables and decompositions | The what-if readouts and why each is exact or approximate |
 | III. Outputs | 8. Metric register: primary, derived, display | Which numbers carry the analysis and which follow from them |
-| IV. Assurance | 9. Verification: how we know the code is right | Tests 0 to 33, mutation checks, Excel parity, reproduce mode |
+| IV. Assurance | 9. Verification: how we know the code is right | Tests 0 to 35, mutation checks, Excel parity, reproduce mode |
 | | 10. Assumption register | Every assumption, where it bites, how it could be checked |
 | | 11. Known limitations and open questions | What we do not claim |
 | V. Beyond the evaluator | 12. The estimation pipeline and optimizer (specified, not built) | How the placeholder gets replaced |
@@ -243,12 +244,12 @@ The −1/(2n) is the continuity correction for a lattice of step 1/n. At q = 0.5
 
 ### 6.5 Net tuition revenue
 w_c = T − a_c − need_rate (net dollars per enrollee in cell c).
-mean = Σ w_c μ_c − specialty; V_n = Σ w_c² v_c + s² (Σ w_c μ_c)².
+mean = Σ w_c μ_c − specialty − D_s; V_n = Σ w_c² v_c + s² (Σ w_c μ_c)², with D_s a scenario's `need_total` departure from `need.total`, a fixed dollar amount that does not scale with class (R4-07; `sw/ledger.py` `ntr_const`). D_s and specialty are constants, so they move the mean only.
 P(ntr_y1 ≥ target) = 1 − Φ((target − mean)/√V_n).
 Under `ntr_goal_basis: all_jd`, the goal covers the whole school and the target for the entering class is goal − C_s, with C_s the continuing revenue of 4.5 at scenario s's tuition. The effective target is therefore per scenario, and the tuition what-if moves C_s by P_c × the tuition change (spec 0D BR-4; register A11). C_s carries no variance: continuing counts are client inputs. The **gap to the goal** (N9) is mean − (goal − C_s), equal to expected JD net tuition minus the goal; "--" when no goal is set.
 
 ### 6.6 Segment enrolled
-Python computes P(E_S ≥ goal) exactly: the convolution of the segment cells' binomials, mixed over the shock with 20-node Gauss-Hermite quadrature. Excel uses the normal form with a continuity correction, and flags it "approximate (fewer than 30 expected)" when M_S < 30. The Summary shows Python's exact value as a static copy (section H) with a status row that turns stale when the segment's expected enrollment, goal or cells change, or when s differs from its value at build (R51-02, PD-1).
+Python computes P(E_S ≥ goal) exactly: the convolution of the segment cells' binomials, mixed over the shock with 20-node Gauss-Hermite quadrature. Excel uses the normal form with a continuity correction, and flags it "approximate (fewer than 30 students expected)" when M_S < 30. The Summary shows Python's exact value as a static copy (section H) with a status row that turns stale when the segment's expected enrollment, goal or cells change, or when s differs from its value at build (R51-02, PD-1).
 
 ### 6.7 Why closed forms, and how good they are
 Closed forms keep every probability a live Excel formula over Ledger columns, so a client's lever change updates the risk figures without code. The cost is a normal approximation. Section 9 gives the evidence: closed forms within 0.01 of exact convolutions on toy grids (test 2), and within 0.02 of 200,000-draw simulation on 20 synthetic worlds for class, median at ρ 1 and 0.5, percentiles and NTR (test 4).
@@ -260,16 +261,16 @@ Closed forms keep every probability a live Excel formula over Ledger columns, so
 | Readout | Varies | Holds fixed | Exact or approximate | Source |
 |---|---|---|---|---|
 | Tuition what-if | Tuition increase p over a grid | Class and mix; awards recomputed with the cap | Exact arithmetic; no demand effect ("Sticker-price demand effect not modeled"). Under `all_jd`, two columns give continuing revenue and the JD total at each tuition | Spec 3; 0D BR-4 |
-| Yield strip | Uniform shift d on top of scenario shift | Admits | Exact in d while no cell clips; break-evens labeled "linear approximation". The count of cells a bound would clip at the largest shift is a Checks row (CK-055) since the polish pass, not a printed table | Spec 3; 0E item 4 |
+| Yield strip | Uniform shift d on top of scenario shift | Admits | Exact in d while no cell clips; break-evens labeled "straight-line estimate" (`labels.LINEAR_APPROX`). The count of cells a bound would clip at the largest shift is a Checks row (CK-055) since the polish pass, not a printed table | Spec 3; 0E item 4 |
 | Pool strip | Pool multiplier m (replaces scenario value) | Yields | Exact: every quantity splits into a below-threshold part and an above-threshold part linear in m | Spec 3; 0A-A6 |
 | Class-size table | Class target N | Response | Exact given the deterministic shrink path. Printed without the expected class and status columns; an unreachable row prints "--" with one footnote; band-cut columns print only for bands cut somewhere in the build, and Checks (CK-054) flags an edit that makes a left-out column non-zero | Spec 3 (shrink path); 0E item 4 |
 | Incentive block | Scenario vs its parent | Everything except the bonus | Exact identities, under every response case (N34); validity flag if anything else differs | Spec 3; 0D N34 |
 
-Every strip and the class-size table carry P(class < lo_s) beside P(class > cap) (N7). Since the polish pass section F prints display copies of these tables; the contract tables they copy, with their named ranges unchanged, sit below the print area.
+The yield and pool strips and the class-size table carry P(class < lo_s) beside P(class > cap) (N7); the tuition what-if holds the class fixed and carries neither. Since the polish pass section F prints display copies of these tables; the contract tables they copy, with their named ranges unchanged, sit below the print area.
 
 **Yield strip algebra.** With A_c admits and y_c yields: M(d) = Σ A_c (y_c + d); Σ A_c (y_c + d)(1 − y_c − d) = Σ A_c y_c(1 − y_c) + d Σ A_c(1 − 2y_c) − d² Σ A_c. So each row is three `SUMPRODUCT`s. Break-even shifts: (target − M)/Σ A_c for class; (NTR target − mean)/Σ w_c A_c for revenue.
 
-**Pool strip algebra.** Split the Ledger at m = 1 into lo (cells below the pool threshold) and hi (at or above). Then M(m) = M_lo + m M_hi, V(m) = V_lo + m V_hi + s² M(m)², and for score events both G₊ and G₋ split, because cells below t can sit above the pool threshold (at Richmond the 165 band is below t = 166 but scales with the pool). Break-evens: m_class = (target − M_lo)/M_hi and m_q = −E[M_q]_lo / E[M_q]_hi, labeled "not a probability". A marker row shows where client-reported growth to date falls.
+**Pool strip algebra.** Split the Ledger at m = 1 into lo (cells below the pool threshold) and hi (at or above). Then M(m) = M_lo + m M_hi, V(m) = V_lo + m V_hi + s² M(m)², and for score events both G₊ and G₋ split, because cells below t can sit above the pool threshold (at Richmond the 165 band is below t = 166 but scales with the pool). Break-evens: m_class = (target − M_lo)/M_hi and m_q = −E[M_q]_lo / E[M_q]_hi, labeled "application multiple (versus the base year) at which the expected class meets the target or the mean net margin reaches zero; not a chance" (`labels.POOL_BREAKEVEN_LABEL`). A marker row shows where client-reported growth to date falls.
 
 **Shrink path.** To reach a smaller class N < M, cut admits in a fixed order: ascending score (unscored first), then GPA class (blank, lo, hi), with segment cells at or above the floor protected until non-segment cells below the threshold are exhausted (Richmond: `above_floor`). Removable enrollment per cell rm_k = A_k y_k (r_k − floor_rate)/r_k; the walk removes rm_k in order until M − N is reached; a shortfall is reported if it cannot. Cells not cut keep their rates exactly. This is a **policy rule, not an optimizer**: it writes admit rates the analyst may overwrite. The unscored-first order has access implications, and the README says so (register A13).
 
@@ -317,6 +318,8 @@ Identity checked in test 13: dSpend = Σ e_s(a_s − a_p) + Σ (e_s − e_p) a_p
 
 **Display rules (polish pass, spec 0E; no computed figure changed).** A figure left out on purpose prints "--" (legend "-- not applicable to this scenario"): no incentive, no goal, an unreachable class size, a range chance where Checks flags the range. The required labels print once per printed page, in a grey label line under the page header, with the labels that apply to that page (`Report_Polish_Build.md` section 4, choice 2). The interface-contract tables below the print area keep their named ranges (`Report_Polish_Build.md` section 4, choice 4).
 
+**Polish fix pass (spec 0F; no computed figure changed).** About These Figures, before the Overview, holds Key terms, the scenarios in words and What shapes these figures. Two of its sentences are conditional formulas: one per scenario whose class target lies outside `class.supported_range` (the figures are computed but untested at that size; PP-13), and the plausible-span sentence, only when `class.plausible_range` is set (PP-17). A one-point score band prints its single score. The prototype shows every cell: it builds only under `client.small_cell_policy: none`, and material for anyone outside the client's named roles needs the default suppression (cells under 10, complementary suppression) applied outside it (methodology section 9; PP-02).
+
 ---
 
 # Part IV. Assurance
@@ -347,9 +350,9 @@ Full one-line descriptions: `prototypes/scenario_workbook/README.md`, "What each
 | Data dictionary | 28 | Every config key, lever, Ledger column, contract name and label has a dictionary row; links between rows agree; client-safe rows carry no review IDs, config keys or fixture numbers; every printed label equals the dictionary |
 | Calibration of synthetic data | 5 | The generator meets its asserted shape targets in ≥ 90% of 20 seeds (calibration, not realism) |
 | Reproduce | 6 | 57 of 57 derivable criteria against the client workbook (Phase 3, Nov 18) |
-| Display rules and rendering | 10, 27, 29, 31 | Summary layout checks (scale, repeated headers, no text overrunning its cell) and the PDF for human review; the hold replaces every LSAT median and percentile figure, printed or in the working values, and changes nothing else; each chart's series read from the intended range (test 29); the Phase 5.1 cleanup items (test 31) |
+| Display rules and rendering | 10, 27, 29, 31, 34, 35 | Summary layout checks (scale, repeated headers, no text overrunning its cell) and the PDF for human review; the hold replaces every LSAT median and percentile figure, printed or in the working values, and changes nothing else; each chart's series read from the intended range (test 29); the Phase 5.1 cleanup items (test 31); the polish pass's display rules (test 34); the fix pass's About sheet, conditional sentences, one-point band, footnotes, "--" alignment, footers, bold runs, citation scan, small-cell refusal, Excel-check local config and harness statuses (test 35) |
 
-Counts at the last accepted build (PD-1.1, `Report_PD1_1_Build.md`): with the fixture 429 passed and 3 skipped; without it 359 passed and 73 skipped. After the polish pass (built, not yet accepted; `Reviews, Audits, and Specs/Report_Polish_Build.md` section 3): with the fixture 449 passed and 3 skipped; without it 379 passed and 73 skipped. The pass changed tests 0, 3, 7, 10, 18 and 26 to 33 for the 0E behavior and added test 34 (every printed page carries the label line once; no intentional blank in a client table; bold runs; the left-out band-cut columns and their Checks row; the new Checks rows; the render's padding and hold-width rules).
+Counts at the last accepted build (PD-1.1, `Report_PD1_1_Build.md`): with the fixture 429 passed and 3 skipped; without it 359 passed and 73 skipped. After the polish pass (`Report_Polish_Build.md` section 3): with the fixture 449 passed and 3 skipped; without it 379 passed and 73 skipped. After the polish fix pass: `Report_Polish_Fix_Build.md`, which also lists the tests it changed and test 35. The pass changed tests 0, 3, 7, 10, 18 and 26 to 33 for the 0E behavior and added test 34 (every printed page carries the label line once; no intentional blank in a client table; bold runs; the left-out band-cut columns and their Checks row; the new Checks rows; the render's padding and hold-width rules).
 
 ### 9.2 Excel parity, and why the sentinel matters
 A workbook written by Python stores cached values. A naïve test that opens it and reads values would read Python's own numbers back. So:
@@ -367,22 +370,24 @@ Desktop results (Excel for Mac; `output/excel_check/<build_id>.json`):
 | `944f1c404a6a` | Phase 5.1 | 61,936 | 0 mismatches, 0 formula differences (DECISIONS, Dec 3) |
 | `4f167fc5e8e0` | PD-1 | 62,215 | 0 value mismatches, 0 at −999, 7 formula differences (the 255 limit) (DECISIONS, Dec 6) |
 | `84323e731d76` | PD-1.1 (accepted) | 62,243 | 0 value mismatches, 0 at −999, 0 formula differences (DECISIONS, Dec 8) |
-| Polish pass | | | Not yet run |
+| `c5ba63146164` | Polish pass (checkpoint) | Not recorded here | 0 differences (checkpoint commit `d0a5b3a`) |
+| Polish fix pass | | | Not yet run |
 
 Windows Excel has not checked any build; it precedes the first client delivery. One deliberate rounding probe (`ROUND(0.35/0.14, 0)`) shows engine dependence: 3 in Python, Excel for Mac and LibreOffice 26.8; 2 in LibreOffice 24.2 (R4-17).
 
 ### 9.3 Mutation checking
-`tests/mutation_check.py` applies each listed mutant (a deliberate formula error) to a scratch copy and runs the suite. Acceptance: every mutant caught, except those recorded as unable to change any result on valid input (none so far). Where a pass rewrites the text an earlier mutant targets, the mutant is retargeted with the same intent and listed in that pass's file (`tests/mutants_pd1.py`, `mutants_pd11.py`, `mutants_polish.py`). This is the main evidence that the tests in 9.1 have power, not just coverage.
+`tests/mutation_check.py` applies each listed mutant (a deliberate formula error) to a scratch copy and runs the suite. Acceptance: every mutant caught by a failing test, except those recorded as unable to change any result on valid input (none so far). A suite run that reaches the time limit is `timeout`, never `caught` (spec 0F, PP-14; before the fix pass the harness counted it as caught, which is why the polish pass row below needed reruns): it stays unresolved until a rerun with `--only` catches it, and `--standing` combines the full run with its later reruns. The two modes run one after the other on an otherwise idle machine. Where a pass rewrites the text an earlier mutant targets, the mutant is retargeted with the same intent and listed in that pass's file (`tests/mutants_pd1.py`, `mutants_pd11.py`, `mutants_polish.py`, `mutants_polish_fix.py`). This is the main evidence that the tests in 9.1 have power, not just coverage.
 
 | Pass | Python mutants caught | Excel-formula mutants caught | Source |
 |---|---|---|---|
 | Phase 3 | 115 of 115 | 75 of 75 | DECISIONS, Nov 18 |
 | Phase 4.2 | 188 of 188 | 149 of 149 | DECISIONS, Nov 20 |
-| Phase 5 | 194 of 194 | 165 of 165 | DECISIONS, Nov 21 (N111, N119, N120, E92 and E141 retargeted and caught on rerun) |
+| Phase 5 | 194 of 194 | 165 of 165 | DECISIONS, Nov 21 for the counts; the reruns (N111, N119, N120, E92 and E141 retargeted and caught) are in the rerun reports under `output/mutation/`, not in DECISIONS |
 | Phase 5.1 | 212 of 212 | 179 of 179 (E145 retargeted, caught on rerun) | DECISIONS, Dec 3 |
 | PD-1 | 234 of 234 | 195 of 195 | `Report_PD1_Build.md` |
 | PD-1.1 | 246 of 246 | 201 of 201 | `Report_PD1_1_Build.md` |
-| Polish pass | 257 of 257 (N113, N140, N173 caught on rerun after new tests) | 211 of 211 (nine full-run timeouts and E122 rerun; E122, E172, E183, E199, E203 retargeted or given tests, caught on rerun) | `Report_Polish_Build.md` section 3, heads-up note: the harness reports a timeout as caught |
+| Polish pass | 257 of 257 (N113, N140, N173 caught on rerun after new tests) | 211 of 211 (nine full-run timeouts and E122 rerun; E122, E172, E183, E199, E203 retargeted or given tests, caught on rerun) | `Report_Polish_Build.md` section 3, heads-up note: the harness then reported a timeout as caught |
+| Polish fix pass | 277 of 277 (N195, N204 caught on rerun after test fixes; N199 redesigned, equivalent as first written; N213, N214 added after the full run, caught on rerun) | 219 of 219 (no timeouts) | `Report_Polish_Fix_Build.md` section 3 |
 
 ### 9.4 Reproduce mode as external validation
 The client's consultant built an independent scenario workbook. Loading its admit rates, awards and yields into our ledger, with its counting conventions, reproduces its class, merit, NTR (to the dollar after need rounding), threshold counts, full-tuition and no-award counts, and margins: 57 of 57 derivable criteria; 2 cells not reproducible from the file, excluded and counted (Phase 3). Reproduce mode validates **arithmetic and conventions**, not the response or the risk model; the client workbook has no probabilities.
@@ -489,13 +494,14 @@ Each is converted to a logit slope at status-quo awards; they are pooled by inve
 | Strips | 7 | 3 | — | `sw/strip.py` | 15, 24, 8 |
 | Shrink path | 7 | 3 | — | `sw/trim.py` | 14, 23 |
 | Excel mirror | 2, 9.2 | 6; 0E item 9 (What-If sheet) | — | `sw/workbook.py`, `sw/xltext.py` (255-character split) | 3, 18, 33 |
-| Client text (labels, definitions, bold runs) | 8 | 0B CP-1, 0E items 3 and 7 | — | `sw/dictionary.py`, `docs/data_dictionary/` | 28 |
+| Client text (labels, definitions, bold runs) | 8 | 0B CP-1, 0E items 3 and 7, 0F item 9 | — | `sw/dictionary.py`, `docs/data_dictionary/` | 28, 35 |
+| About These Figures, conditional sentences | 8 | 0F items 1 to 3 | — | `sw/workbook.py` (`w_about`, `target_outside_fv`), `sw/lo.py` | 10, 28, 35 |
 | Simulation | 6.7 | 5 | — | `sw/mc.py` | 2, 4 |
 
 ## C. Auditor's checklist
 
-1. Read the spec's amendments (0A to 0E; the latest governs) and the open-decisions table in `DECISIONS.md`.
-2. Run the suite; confirm counts against 9.1. Run the mutation check (Python and Excel).
+1. Read the spec's amendments (0A to 0F; the latest governs) and the open-decisions table in `DECISIONS.md`.
+2. Run the suite; confirm counts against 9.1. Run the mutation check (Python, then Excel, nothing else running); `--standing` must print "unresolved: none" for each mode.
 3. Pick one scenario. Recompute class, ntr_y1 and P(class > cap) by hand from the Ledger columns using sections 4 and 6.2.
 4. Check one median probability at ρ = 1 and ρ = 0.5 against 6.3.
 5. Open the sentinel build in desktop Excel; run `compare_excel_saved.py`; expect 0 value mismatches and 0 formula differences.

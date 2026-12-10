@@ -56,8 +56,11 @@ SEG_NONE = "(none)"
 # [v0.6.5, O37] labels.shock_on in Excel (no OR: spec section 6 formula vocabulary)
 XL_SHOCK_ON = '((in_shock_source="illustrative")+(in_shock_source="public")>0)'
 BIG = "1E+99"
-SHEETS = ["README", "Overview", "Charts", "Inputs", "History", "Response", LEVERS, "Ledger_Low", "Ledger_Middle",
-          "Ledger_High", "Summary", "Trim", "Distribution", "Checks", "RunLog"]          # CP-4: Overview after README
+ABOUT = "About These Figures"        # [v0.6.8, N47] key terms, scenarios and what shapes the figures, before the Overview
+SHEETS = ["README", ABOUT, "Overview", "Charts", "Inputs", "History", "Response", LEVERS, "Ledger_Low", "Ledger_Middle",
+          "Ledger_High", "Summary", "Trim", "Distribution", "Checks", "RunLog"]   # CP-4, N47: About and Overview after README
+BUDGET_NOT_SET = "not set (no budget entered)"                  # Checks text, client-safe (spec 0F, PP-11)
+MERIT_NOT_RUN = "not run: no reported merit aid for {y}"
 PROBE_A, PROBE_B = 0.35, 0.14        # 0.35 / 0.14 = 2.4999999999999996 in IEEE double (R3-3 rounding probe)
 PROBE_EXPR = "0.35/0.14"
 REPRO_SHEETS = ["README", "Inputs", "History", "Response", LEVERS, "Ledger_Low", "Ledger_Middle", "Ledger_High",
@@ -68,7 +71,7 @@ SCEN_CHARS = 17.5       # characters per line of a scenario column (14 wide, Ari
 POOL_PARTS_TITLE = "Working values: pool strip split at m = 1 (not printed)"        # R4-01
 CONTINUING_NEGATIVE = ("warning: continuing revenue is negative (${usd}): continuing.awards_usd exceeds "
                        "continuing.paying_count x tuition")                                        # PD-1.1, PD1-07
-CONTRACT_TITLE = "Interface contract ranges (spec section 15 item 11), every case (not printed)"   # Phase 4.2
+CONTRACT_TITLE = "Interface contract ranges (named ranges read by other tools), every case (not printed)"  # PP-12
 LEVER_FIELDS = [  # (field, dictionary id of its plain label, kind): kind num, int01, text, opt (optional number)
     ("description", "IN-091", "text"), ("plan_year", "IN-092", "num"), ("tuition_increase_pct", "IN-093", "num"),
     ("award_scale_with_tuition", "IN-094", "int01"), ("pool_multiplier", "IN-095", "num"),
@@ -544,6 +547,7 @@ class Book:
         self.w_summary(dry=False)
         self.w_distribution()
         if not self.repro:                    # CP-6: reproduce builds keep the plain labels, no Overview or charts
+            self.w_about()
             self.w_overview()
             self.w_charts()
         self.w_checks()
@@ -573,7 +577,7 @@ class Book:
             ws.protect("", {"format_columns": True, "format_rows": True})
             ws.set_landscape()
             ws.set_paper(1)
-        for name in ("Inputs", "Checks", "README", "RunLog", "Overview"):
+        for name in ("Inputs", "Checks", "README", "RunLog", ABOUT, "Overview"):
             if name in self.ws:
                 self.ws[name].fit_to_pages(1, 0)
         # R4-01, R4-02: Summary prints at a readable scale, wide tables continuing across pages with columns A and B
@@ -1034,7 +1038,7 @@ class Book:
         percentile rows are computed at build from the band shares."""
         cells = self.cells
         rec = self.vals["aba509_reconciliation"]
-        self.txt("History", r, 0, "ABA 509 reconciliation (report only; not asserted; R3-4)", "hl")
+        self.txt("History", r, 0, "ABA 509 reconciliation (report only; not asserted)", "hl")
         self.txt("History", r + 1, 0, "Counts are formulas over the cell data. Percentile rows give the range the "
                                       "band shares allow for enrollees with a score (with a GPA), the ABA 509 basis; "
                                       "computed at build. 509 figures: aba_509_by_cohort in config (public).", "note")
@@ -1444,7 +1448,7 @@ class Book:
         n = self.n
         self.txt(sheet, 0, 0, f"Ledger, {CASE_TITLE[k]} price-response case (slope from Inputs: "
                               f"in_slope_{k}). " + labels.RESPONSE_LABEL, "title")
-        self.txt(sheet, 1, 0, "Per cell and scenario: section 3 of the spec. Yield is the response formula in one "
+        self.txt(sheet, 1, 0, "Per cell and scenario: the scenario ledger. Yield is the response formula in one "
                               "column: clip(clip(y0 + b/100 (award - a0)/1000, floor, cap) + shift/100, floor, "
                               "cap)." + (" Mode Reproduce: yield and tuition are the loaded values on the Reproduce "
                                          "sheet (no response, shift, floor or cap)." if self.repro else ""), "note")
@@ -2118,14 +2122,15 @@ class Book:
             return labels.SEGMENT_ALLOCATED_LABEL                                   # [v0.6.6, BR-8]
         return ""
 
-    def labline_text(self, chances=True, segment=False, assumption=None):
+    def labline_text(self, chances=True, segment=False, assumption=None, fixed_plan=True):
         """[v0.6.7, item 1] The label line of a printed page: RESPONSE_LABEL; with chances or likely ranges on the page,
         the year-to-year variation label (live, R51-01) and the fixed-plan note; the segment-share label and
         ASSUMPTION_LABEL where they apply (assumption None: live, while any scenario sets a yield shift or an
-        application lift on What-If; True: always, on the yield what-if)."""
+        application lift on What-If; True: always, on the yield what-if). fixed_plan=False [v0.6.8, N47]: a page that
+        prints the fixed-plan note in its own text (About These Figures) leaves it out of the line."""
         t = labels.RESPONSE_LABEL + "."
         if chances:
-            t += self.shock_seg(" ") + " " + labels.FIXED_PLAN_NOTE
+            t += self.shock_seg(" ") + (" " + labels.FIXED_PLAN_NOTE if fixed_plan else "")
         if segment and self.seg_label():
             t += " " + self.seg_label() + "."
         if assumption:
@@ -2564,6 +2569,8 @@ class Book:
             return f"{b:g} or higher"
         if k == 0 and b <= 0:
             return f"below {lows[1]:g}"
+        if lows[k + 1] - 1 == b:                   # [v0.6.8, PP-04] a one-point band prints its single score
+            return f"{b:g}"
         return f"{b:g}-{lows[k + 1] - 1:g}"
 
     def sec_C(self, S):
@@ -2623,7 +2630,8 @@ class Book:
                 k = f"MATCH({c},in_score_bands,0)"
                 lo0 = min(lows)
                 f = (f'IF(({c}="")+({c}="{labels.DASH}")>0,"",IF({k}=1,{c}&" or higher",IF(({c}={lo0:g})*({c}<=0)=1,'
-                     f'"below "&INDEX(in_score_bands,{k}-1),{c}&"-"&(INDEX(in_score_bands,{k}-1)-1))))')
+                     f'"below "&INDEX(in_score_bands,{k}-1),IF(INDEX(in_score_bands,{k}-1)-1={c},{c}&"",'
+                     f'{c}&"-"&(INDEX(in_score_bands,{k}-1)-1)))))')           # [v0.6.8, PP-04] one-point band
                 return f, v
             self.q_row("OUT-028", gen_t, "t", held=self._held("pct_band_q"), inst=qi, measure=meas,
                        ordinal=ordinal(q))
@@ -2872,6 +2880,13 @@ class Book:
         return any(isinstance(vv[i], (int, float)) and abs(vv[i]) > 1e-9
                    for _, _, vv in K.strip_rows(self.run, self.vals, "class_table"))
 
+    def copy_marker(self, r, c, src):
+        """[v0.6.8, PP-20] A display copy of a growth-to-date marker cell: its text, or empty."""
+        if self.dry:
+            return
+        self.s_fx(r, c, f'{a1(*src)}&""', "", "t")
+        self.pending.append((r, c, src, lambda v, get: "" if v is None else v))
+
     def copy_cell(self, r, c, src, fmt, g=None):
         """A display copy of Summary cell src (row, col), written below the print area: labels.DASH where it is blank
         or where the guard g (Excel condition, value at build) holds; its cached value is resolved later."""
@@ -2923,10 +2938,14 @@ class Book:
                         if c in held:            # R4-06: held at build; every held cell reads the hold text (the
                             self.s_txt(self.sr, 2 + j, labels.HOLD_POSITION, "hold")   # render collapses the run)
                             continue
+                        if c == mcol:
+                            # [v0.6.8, PP-20] the growth-to-date marker shows in its row only; the other rows of
+                            # the marker column stay empty (no marker there is not a value left out)
+                            self.copy_marker(self.sr, 2 + j, (src_r, 2 + c))
+                            self.display_marker_cells.append(("Summary", self.sr, 2 + j))
+                            continue
                         g = guard(s, gi, c) if guard is not None else None
                         self.copy_cell(self.sr, 2 + j, (src_r, 2 + c), fmts[c], g)
-                        if c == mcol:
-                            self.display_marker_cells.append(("Summary", self.sr, 2 + j))
                 self.sr += 1
         blocks = [(start + si * ng, start + si * ng + ng - 1) for si in range(len(S))]
         self.table_end(blocks=blocks, c1=1 + len(keep))
@@ -3733,9 +3752,10 @@ class Book:
         return (f'IF(({rx}-0.5)^2<0.0001,"about half",IF(({rx}-1.5)^2<0.0001,"about one and a half times",'
                 f'IF(({rx}-2)^2<0.0001,"about twice",TEXT({rx},"0.0")&" times")))')
 
-    def ov_para(self, r, text_or_fv, fmt="bul", last=None):
-        """An Overview paragraph merged across the page: (formula, value) or plain text; the row fits the text."""
-        sh = "Overview"
+    def ov_para(self, r, text_or_fv, fmt="bul", last=None, sheet=ABOUT):
+        """A paragraph merged across the page: (formula, value) or plain text; the row fits the text (the render fits
+        it again to the recalculated text, sw/lo.py)."""
+        sh = sheet
         ws = self.ws[sh]
         if isinstance(text_or_fv, tuple):
             f, v = text_or_fv
@@ -3745,28 +3765,46 @@ class Book:
             v = text_or_fv
             ws.merge_range(r, 0, r, last, v, self.f[fmt])
         ws.set_row(r, 12 * max(1, math.ceil(len(DD.plain(v)) * 1.1 / self.ov_chars)) + 2)
+        self.about_paras.append(r)
 
-    def w_overview(self):
-        """[v0.6.7, item 2; N1 to N8] Title, the label line and the legend for "--"; three blocks (Key terms, Scenarios,
-        What shapes these figures, the last built by formulas on Inputs); then, from a page break, the headline table
-        with its label line repeated on each page. Recommends nothing."""
-        sh = "Overview"
+    def target_outside_fv(self):
+        """[v0.6.8, PP-13] (formula, value): one sentence per scenario whose class target lies outside the supported
+        range, naming the scenario; "" when every target is inside it. Live: the targets on What-If and the range on
+        Inputs."""
+        slo, shi = self.inp_list["supported_range"]
+        lo, hi = self.cfg["class"]["supported_range"]
+        g = lambda x: f"{float(x):g}"  # noqa: E731
+        parts, vals = [], []
+        for sc in self.S:
+            tgt = self.LV(sc.name, "class_target")
+            t = DD.lab("shapes_target_outside", scenario=sc.name, target="{target}", lo="{lo}", hi="{hi}")
+            sent = NAR.template_formula(t, {"target": tgt, "lo": slo, "hi": shi})
+            parts.append(f'IF(({tgt}<{slo})+({tgt}>{shi})>0,{sent}&" ","")')
+            if not lo <= sc.class_target <= hi:
+                vals.append(DD.lab("shapes_target_outside", scenario=sc.name, target=g(sc.class_target), lo=g(lo),
+                                   hi=g(hi)) + " ")
+        return "&".join(parts), "".join(vals)          # each sentence ends with a space (no TRIM: section 6 functions)
+
+    def w_about(self):
+        """[v0.6.8, N47] About These Figures, before the Overview: the title, the label line, Key terms, Scenarios and
+        What shapes these figures (0E item 2 (a) to (c); the last built by formulas on Inputs and What-If, with the
+        plausible-span sentence, PP-17, and the class-target sentence, PP-13). Recommends nothing."""
+        sh = ABOUT
         ws = self.ws[sh]
-        S = [s.name for s in self.S]
-        nS = len(S)
+        nS = len(self.S)
         last = 1 + nS
         ws.set_column(0, 0, 40)
         ws.set_column(1, 1, 46)
         ws.set_column(2, last, 14)
         self.ov_chars = 40 + 46 + 14 * nS
-        self.ov_tables = []
-        self.txt(sh, 0, 0, DD.lab("overview_title"), "title")
-        lab_txt = self.labline_text(segment=True)
+        self.about_paras = []
+        self.txt(sh, 0, 0, DD.lab("about_title"), "title")
+        lab_txt = self.labline_text(segment=True, fixed_plan=False)
         v = self.write_note(sh, 1, 0, 1, last, lab_txt, "labline")
         ws.set_row(1, 11 * max(1, math.ceil(len(v) * 1.08 / (self.ov_chars * 1.2))) + 2)
-        self.txt(sh, 2, 0, labels.DASH_LEGEND, "foot")
-        r = 4
-        # (a) key terms: the case ratios in words, from the slopes on Inputs (live)
+        r = 3
+        # (a) key terms: the case ratios in words, from the slopes on Inputs (live); the "--" legend is on the Overview,
+        # beside the table (PP-10)
         sl = self.cfg["risk"]["sensitivity_slopes"]
         lo_r, hi_r = sl["low"] / sl["middle"], sl["high"] / sl["middle"]
         lo_x, hi_x = (self.ratio_words_x(f"in_slope_{k}/in_slope_middle") for k in ("low", "high"))
@@ -3776,7 +3814,7 @@ class Book:
                  (NAR.template_formula(DD.lab("key_term_cases", less="{less}", more="{more}"),
                                        {"less": f'{lo_x}&" as"', "more": f'{hi_x}&" as"'}),
                   DD.lab("key_term_cases", less=self.ratio_words(lo_r) + " as", more=self.ratio_words(hi_r) + " as")),
-                 DD.lab("key_term_range"), DD.lab("key_term_chance"), DD.lab("key_term_mean"), labels.DASH_LEGEND]
+                 DD.lab("key_term_range"), DD.lab("key_term_chance"), DD.lab("key_term_mean")]
         for t in terms:
             if isinstance(t, tuple):
                 self.ov_para(r, (xs("- ") + "&" + t[0], "- " + t[1]), last=last)
@@ -3791,6 +3829,9 @@ class Book:
             desc = getattr(sc, "description", None) or labels.DASH
             self.ov_para(r, f"- {sc.name}: {desc}", last=last)
             r += 1
+        if any(not getattr(sc, "description", None) for sc in self.S):
+            self.txt(sh, r, 0, labels.DASH_LEGEND, "foot")         # a scenario without a description prints "--"
+            r += 1
         r += 1
         # (c) what shapes these figures: formulas on Inputs, so the text follows edits
         self.txt(sh, r, 0, DD.lab("shapes_title"), "blk")
@@ -3801,29 +3842,55 @@ class Book:
         r += 1
         self.ov_para(r, labels.FIXED_PLAN_NOTE, last=last)
         r += 1
+        # [v0.6.8, PP-17] the plausible span beside the acceptable range and the ceiling, only when it is set
         cl = self.cfg["class"]
         pr = cl.get("plausible_range")
-        fields = {"plo": "INDEX(in_class_plausible_range,1)", "phi": "INDEX(in_class_plausible_range,2)",
-                  "lo": "in_class_range_lo", "hi": "in_class_range_hi", "cap": "in_class_cap"}
-        both = NAR.template_formula(DD.lab("shapes_plausible", **{k: "{" + k + "}" for k in fields}), fields)
-        only = NAR.template_formula(DD.lab("shapes_range_only", lo="{lo}", hi="{hi}", cap="{cap}"),
-                                    {k: fields[k] for k in ("lo", "hi", "cap")})
-        g = lambda x: f"{float(x):g}"  # noqa: E731
-        rv = (DD.lab("shapes_plausible", plo=g(pr[0]), phi=g(pr[1]), lo=g(cl["range"][0]), hi=g(cl["range"][1]),
-                     cap=g(cl["cap"])) if pr else
-              DD.lab("shapes_range_only", lo=g(cl["range"][0]), hi=g(cl["range"][1]), cap=g(cl["cap"])))
-        self.ov_para(r, (f'IF(INDEX(in_class_plausible_range,1)<=0,{only},{both})', rv), last=last)
-        r += 1
+        if pr:
+            fields = {"plo": "INDEX(in_class_plausible_range,1)", "phi": "INDEX(in_class_plausible_range,2)",
+                      "lo": "in_class_range_lo", "hi": "in_class_range_hi", "cap": "in_class_cap"}
+            g = lambda x: f"{float(x):g}"  # noqa: E731
+            self.ov_para(r, (NAR.template_formula(DD.lab("shapes_plausible", **{k: "{" + k + "}" for k in fields}),
+                                                  fields),
+                             DD.lab("shapes_plausible", plo=g(pr[0]), phi=g(pr[1]), lo=g(cl["range"][0]),
+                                    hi=g(cl["range"][1]), cap=g(cl["cap"]))), last=last)
+            r += 1
         sv = self.shock["s"]
         self.ov_para(r, (NAR.template_formula(DD.lab("shapes_inputs", s="{s}"), {"s": 'TEXT(in_s,"0.000")'}),
                          DD.lab("shapes_inputs", s=f"{labels.xl(sv, 3):.3f}")), last=last)
         r += 1
-        # the table, from a page break, its label line and header repeated on each page it prints on
-        ws.set_h_pagebreaks([r])
-        lr = r
+        # [v0.6.8, PP-13] a class target outside the supported range, named; nothing prints otherwise
+        f, v = self.target_outside_fv()
+        self.ov_para(r, (f, v), last=last)
+        self.about_target_row = r
+        r += 1
+        self.about_last_row = r - 1
+        self.about_print = {"label_row": 1}
+        ws.repeat_rows(1)
+        ws.print_area(0, 0, r - 1, last)
+        ws.fit_to_pages(1, 0)
+
+    def w_overview(self):
+        """[v0.6.7, item 2; v0.6.8, N47] The Overview: its title, the label line, the legend for "--", then the headline
+        table. Its panes freeze at the table's header row and after column A, so the title, label line, legend and
+        header stay in view while the table scrolls; in print the label line, legend and header repeat on every page.
+        Recommends nothing."""
+        sh = "Overview"
+        ws = self.ws[sh]
+        S = [s.name for s in self.S]
+        nS = len(S)
+        last = 1 + nS
+        ws.set_column(0, 0, 40)
+        ws.set_column(1, 1, 46)
+        ws.set_column(2, last, 14)
+        self.ov_chars = 40 + 46 + 14 * nS
+        self.ov_tables = []
+        self.txt(sh, 0, 0, DD.lab("overview_title"), "title")
+        lab_txt = self.labline_text(segment=True)
+        lr = 1
         v = self.write_note(sh, lr, 0, lr, last, lab_txt, "labline")
         ws.set_row(lr, 11 * max(1, math.ceil(len(v) * 1.08 / (self.ov_chars * 1.2))) + 2)
-        hr = lr + 1
+        ws.merge_range(2, 0, 2, last, labels.DASH_LEGEND, self.f["foot"])
+        hr = 3
         self.txt(sh, hr, 0, "Figure", "h")
         self.txt(sh, hr, 1, DD.lab("overview_meaning_head"), "h")
         for j, s in enumerate(S):
@@ -3885,11 +3952,11 @@ class Book:
         for rows, c0, c1, blocks in self.ov_tables:
             self.style_rows(sh, rows, c0, c1, blocks)
         self.overview_last_row = r - 1
-        self.overview_print = {"label_row": lr, "head_row": hr, "break_row": lr}
+        self.overview_print = {"label_row": lr, "head_row": hr}
         ws.repeat_rows(lr, hr)
         ws.print_area(0, 0, r - 1, last)
         ws.fit_to_pages(1, 0)
-        ws.freeze_panes(hr + 1, 2)
+        ws.freeze_panes(hr + 1, 1)             # [v0.6.8, N47] at the table's header row and after column A
 
     def _chart_note(self, *parts):
         """A chart's note: the section 4 labels that apply and how to read the chart, as sentences."""
@@ -3932,7 +3999,7 @@ class Book:
         # yield and tuition; page 3: class size and merit. A normal chart is 13 rows tall, the chances chart 16;
         # each note takes the three rows under its chart. [v0.6.7, item 1] Each page starts with its label line (page
         # 1 under the title), so pages 2 and 3 start one row earlier than their charts
-        N_H, W_H = 17, 23                    # [v0.6.5, P5-2] the chances chart is 19 rows tall (thicker bars)
+        N_H, W_H = 17, 25                    # [v0.6.8, PP-18] the chances chart is 21 rows tall (thicker bars)
         P1, P2, P3 = 3, 4 + N_H + W_H, 5 + N_H + W_H + 2 * N_H
         r_end = P3 + N_H
         self.chart_label_rows = []
@@ -4052,7 +4119,7 @@ class Book:
         wb = CH.Recorder()                      # recorded, then drawn here and (from the sidecar) in the PDF render
         # chart number (spec order, chart 4 then its companion) -> (row, column, width, height in pixels)
         W1, W2 = 462, 940
-        pos = {0: (P1, 0, W1, 260), 1: (P1, 7, W1, 260), 2: (P1 + N_H, 0, W2, 380),
+        pos = {0: (P1, 0, W1, 260), 1: (P1, 7, W1, 260), 2: (P1 + N_H, 0, W2, 420),
                3: (P2, 0, W1, 260), 4: (P2, 7, W1, 260), 6: (P2 + N_H, 7, W1, 260), 7: (P2 + N_H, 0, W1, 260),
                5: (P3, 0, W1, 260), 8: (P3, 7, W1, 260)}
         self.chart_meta = []
@@ -4155,7 +4222,7 @@ class Book:
                            "fill": {"color": self.scen_color(j)}, "border": {"none": True},
                            "data_labels": {"value": True, "num_format": clamp,
                                            "font": {"name": "Arial", "size": 6.5}, "position": "outside_end"},
-                           "gap": 30})                         # [v0.6.5, P5-2] thick enough that labels do not overlap
+                           "gap": 15})          # [v0.6.5, P5-2; v0.6.8, PP-18] thick enough that labels do not overlap
             refs3["series"].append(v)
         # XlsxWriter's bar chart: x_axis is the horizontal value axis, y_axis the vertical category axis (outcomes
         # top to bottom in list order, the value axis kept at the foot)
@@ -4166,7 +4233,7 @@ class Book:
         ch.show_na_as_empty_cell()
         n3 = DD.lab("chart_chances_note")
         if self.hold:
-            n3 += " Median and percentile score targets are not drawn: " + labels.HOLD_POSITION
+            n3 += " Median and percentile score targets are not drawn: " + labels.HOLD_POSITION + "."  # PP-20
         place(2, ch, DD.rid("chart_chances"), n3, refs3, x="axis_chance", y="axis_outcome")
         # strip charts: one series per scenario over its own rows of the strip table
         def strip_series(which, col_name):
@@ -4194,8 +4261,8 @@ class Book:
                 c.add_series({"name": short(DD.label("IN-099")), "categories": xr, "values": yr,
                               "line": {"color": self.REF_LINE, "dash_type": "dash", "width": 1.5},
                               "marker": {"type": "none"},
-                              # [v0.6.7, R51-09] in the yield chart the label sits below the line at its right end,
-                              # where the scenarios' lines run above the cap
+                              # [v0.6.7, R51-09; v0.6.8, PP-18] in the yield and application charts the label sits
+                              # below the line at its right end, where the scenarios' lines run above the cap
                               "data_labels": {"series_name": True, "position": "below" if cap_left else "above",
                                               "font": afont, "custom": [{"delete": True}, None]}})
                 refs["cap"] = (xr, yr)
@@ -4224,7 +4291,8 @@ class Book:
             return 10 * math.floor(0.85 * min(v + [cap]) / 10) if v else None
         ys = [self.expected[("Summary", rr, 3)] for rr in range(p0, p1 + 1)]
         scatter("pool_strip", "class_mean", DD.rid("chart_pool"), DD.lab("chart_pool_note"), 3, "#,##0", "0.0",
-                cap_x=1, marker=True, xgrid=pg, y_min=floor10(ys), x="axis_pool", y="axis_students")
+                cap_x=1, marker=True, xgrid=pg, y_min=floor10(ys), x="axis_pool", y="axis_students",
+                cap_left=True)          # [v0.6.8, PP-18] the cap label below the line at its right end, clear of the lines
         scatter("pool_strip", "p_class_over_cap", DD.rid("chart_pool_cap"), DD.lab("chart_pool_cap_note"), 4, "0%",
                 "0.0", y01=True, xgrid=pg, x="axis_pool", y="axis_chance_cap")
         # 5. What does a smaller class cost?
@@ -4502,8 +4570,8 @@ class Book:
             # R3-3: a ROUND whose argument is one binary step below 2.5 (0.35 / 0.14 = 2.4999999999999996). Python
             # (config.excel_round0) and LibreOffice give 3; the desktop Excel comparison reports what Excel gives
             self.probe_cell = ("Checks", self.cr, 2)
-            row(f"Rounding probe: ROUND({PROBE_EXPR}, 0); the argument is one binary step below 2.5. Python and "
-                "LibreOffice give 3; tests/compare_excel_saved.py reports what desktop Excel gives", "Checks",
+            # client text from the dictionary (spec 0F, PP-11); tests/compare_excel_saved.py reports desktop Excel
+            row(DD.label("CK-017"), "Checks",
                 f"ROUND({PROBE_EXPR},0)", float(excel_round0(PROBE_A / PROBE_B)))
         # History totals
         nc = len(self.cohorts)
@@ -4560,8 +4628,7 @@ class Book:
             pc = f"ROUND(({tb[j]}/{tb[j - 1]}-1)*100,1)"
             f = (f'IF(ROUND({tb[j - 1]}*(1+{pc}/100)/in_tuition_rounding_usd,0)*in_tuition_rounding_usd={tb[j]},'
                  f'"OK (+"&TEXT({pc},"0.0")&"%)","not reproduced at +"&TEXT({pc},"0.0")&"%")')
-            row(f"Tuition formula reproduces the step {self.cohorts[j - 1]} to {self.cohorts[j]} (increase rounded to "
-                f"0.1%, tuition to tuition_rounding_usd)", "Inputs", f, v)
+            row(DD.label("CK-025", y0=self.cohorts[j - 1], y1=self.cohorts[j]), "Inputs", f, v)
         # class against cap and band; target vs cap and range
         for s in S:
             sc = run.scen(s)
@@ -4641,19 +4708,19 @@ class Book:
             b = cfg.get("budget_total")
             kind = "merit" if cfg["budget_basis"] == "merit" else "aid"
             x = sk[kind]
-            v = "not set (budget_total blank)" if b is None else (
+            v = BUDGET_NOT_SET if b is None else (
                 f"OK: {kind} ${labels.xl(x):,.0f} within budget" if x <= b
                 else f"{kind} ${labels.xl(x):,.0f} above budget")
             ar = self.sref("aid", "middle", s)
             mr = self.sref("merit", "middle", s)
             xr = f'IF(in_budget_basis="merit",{mr},{ar})'
             kr = 'IF(in_budget_basis="merit","merit","aid")'
-            row("Spend against budget_total (Middle case; budget_basis: total aid, or merit only)", s,
-                f'IF(in_budget_total="","not set (budget_total blank)",IF({xr}<=in_budget_total,"OK: "&{kr}&" $"&'
+            row(DD.label("CK-029"), s,
+                f'IF(in_budget_total="",{xs(BUDGET_NOT_SET)},IF({xr}<=in_budget_total,"OK: "&{kr}&" $"&'
                 f'TEXT({xr},"#,##0")&" within budget",{kr}&" $"&TEXT({xr},"#,##0")&" above budget"))', v)
         # R4-11: ntr_goal_basis is a live drop-down; all_jd with a blank continuing input would count it as 0
         # [v0.6.6, BR-4] the two continuing inputs
-        row("Revenue goal: " + labels.ALL_JD_NEEDS_CONTINUING, "Inputs",
+        row(DD.label("CK-030"), "Inputs",
             f'IF((in_ntr_goal_basis="all_jd")*((in_continuing_paying_count="")+(in_continuing_awards_usd="")>0)=1,'
             f'{xs(labels.ALL_JD_NEEDS_CONTINUING)},"OK")',
             "OK")
@@ -4665,8 +4732,7 @@ class Book:
             c = continuing_ntr(cfg, self.run.lcs[s]["middle"].tuition) if all_jd else None
             v = (CONTINUING_NEGATIVE.format(usd=f"{labels.xl(c):,.0f}") if c is not None and c < 0 else "OK")
             pre, post = CONTINUING_NEGATIVE.split("{usd}")
-            row("Revenue goal: continuing revenue not negative (all_jd; paying count x the scenario's tuition less "
-                "their award total)", s,
+            row(DD.label("CK-053"), s,
                 f'IF(in_ntr_goal_basis="all_jd",IF({self.cont_x(T)}<0,{xs(pre)}&TEXT({self.cont_x(T)},"#,##0")&'
                 f'{xs(post)},"OK"),"OK")', v)
         # history reconciliation [v0.6.2, Q-8f]
@@ -4674,12 +4740,11 @@ class Book:
             act = self.inp_list["merit_actual_by_cohort"][j]
             imp = f"SUMPRODUCT({self.HR('enrolled', j)},{self.HR('award', j)})"
             y = h["cohort"]
-            v = (f"not run: merit_actual_by_cohort not given for {y}" if h["actual"] is None else
+            v = (MERIT_NOT_RUN.format(y=y) if h["actual"] is None else
                  f"grid-implied ${labels.xl(h['implied']):,.0f} against reported ${labels.xl(h['actual']):,.0f}: "
                  f"gap {labels.xl(100 * h['gap'], 1):.1f}%")
-            row(f"History reconciliation {y}: grid-implied merit (enrolled x award over cells) against reported "
-                "merit (merit_actual_by_cohort; percent gap)", "History",
-                f'IF({act}="","not run: merit_actual_by_cohort not given for {y}","grid-implied $"&TEXT({imp},'
+            row(DD.label("CK-031", y=y), "History",
+                f'IF({act}="",{xs(MERIT_NOT_RUN.format(y=y))},"grid-implied $"&TEXT({imp},'
                 f'"#,##0")&" against reported $"&TEXT({act},"#,##0")&": gap "&TEXT(({imp}-{act})/{act}*100,"0.0")&"%")',
                 v)
         for h in self.vals["aba509_reconciliation"]:
@@ -4736,15 +4801,15 @@ class Book:
             row(DD.label("CK-037"), "Inputs",
                 f'IF({self.inp_list["median_thresholds"][0]}={t0:g},"OK",{rb(f"{t0:g}")})', "OK")
             ps = cfg["trim"]["protect_segment"]
-            row("Trim order: trim.protect_segment equals its value at build", "Inputs",
+            row(DD.label("CK-038"), "Inputs",
                 f'IF(in_protect_segment={xs(ps)},"OK",{rb(ps)})', "OK")
             ex = ", ".join(cfg["trim"]["exempt_cells"])
-            row("Trim: trim.exempt_cells equals its value at build", "Inputs",
+            row(DD.label("CK-039"), "Inputs",
                 f'IF(in_exempt_cells={xs(ex)},"OK",{rb(ex or "none")})', "OK")
             if ps == "above_floor":
                 # [v0.6.3, BM-5] under above_floor the Trim order depends on score.floor
                 fl = cfg["score"]["floor"]
-                row("Trim order: score.floor equals its value at build (protect_segment above_floor)", "Inputs",
+                row(DD.label("CK-040"), "Inputs",
                     f'IF(in_score_floor={fl:g},"OK",{rb(f"{fl:g}")})', "OK")
             for s in S:
                 seg = L.active_segment(cfg, run.scen(s)) or ""
@@ -4883,7 +4948,7 @@ class Book:
         ws.set_column(0, 0, 34)
         ws.set_column(1, 1, 120)
         r = 0
-        self.txt("README", r, 0, "Scenario workbook (prototype, spec v0.6.4): README", "title")
+        self.txt("README", r, 0, "Scenario workbook (prototype): README", "title")         # [v0.6.8, PP-12]
         r += 2
         sections = [
             ("Purpose", "Scores the scenarios written on the What-If sheet with live formulas and shows the results with their "
@@ -4895,8 +4960,10 @@ class Book:
                            "inherits each lever from its parent by formula (italic blue) until you type over it. Grey "
                            "fill on the What-If sheet marks cells that differ from the parent. Sheets are protected without a "
                            "password (Review > Unprotect Sheet)."),
-            ("Overview and charts", "Overview (after this sheet): the headline figures of each scenario with what "
-                                    "each means, every cell a formula on the Summary. Charts: eight charts of the "
+            ("Overview and charts", "About These Figures (after this sheet): key terms, the scenarios in a line "
+                                    "each and what shapes the figures. Overview: the headline figures of each scenario "
+                                    "with what each means, every cell a formula on the Summary; its title, label line "
+                                    "and table header stay in view while the table scrolls. Charts: eight charts of the "
                                     "main results and the what-if tables, linked to the Summary and Distribution "
                                     "through the chart data below them; one color per scenario, Baseline grey; middle "
                                     "case throughout. The Summary is ordered by question: A class size, B revenue and "
@@ -4905,7 +4972,8 @@ class Book:
                                     "Every label is plain text from the data dictionary; the code names stay in the "
                                     "grey setting column on Inputs and the What-If sheet, the named ranges and the Ledgers."
                                     if not self.repro else
-                                    "A reproduce build (validation only) has no Overview or charts; its labels are the "
+                                    "A reproduce build (validation only) has no About These Figures, Overview or "
+                                    "charts; its labels are the "
                                     "same plain labels."),
             ("Color key", "Blue on light blue: input. Italic blue: inherited input (formula to the parent; type over "
                           "it to override). Black: formula (locked). Grey fill: differs from the parent."),
@@ -4921,7 +4989,7 @@ class Book:
                        f"{labels.SEGMENT_SHARE_LABEL}: every segment figure while share_source is assumed."),
             ("Range kinds", f"'{labels.RANGE_OUTCOME}' ({labels.RANGE_OUTCOME_NOTE}); '{labels.RANGE_CASES}' "
                             f"({labels.RANGE_CASES_NOTE}). The kinds are never combined."),
-            ("Metric names (methodology Appendix F)",
+            ("Metric names",
              "ntr_y1: entering class, first year: gross_y1 minus merit, need and specialty. gross_y1: enrolled times "
              "published first-year tuition (fees excluded). discount_entering_y1: aid over gross_y1 (label '"
              + labels.DISCOUNT_LABEL + "'). Median margin at t: enrolled with a score at or above t minus enrolled "
@@ -4930,8 +4998,7 @@ class Book:
              "- G- counts swaps at the same class size (" + labels.PCT_MARGIN_UNIT + "); "
              + labels.PCT_APPROX_LABEL + " below 20 expected below t; the spread rows are a '"
              + labels.BAND_NOT_SCORE_LABEL + "'. " + labels.GPA_PCT_NOTE + " E_S: segment enrolled. "
-             "Incentive cost, paid-anyway share, aid per additional enrollee (items 19 to 21); evidence share (item "
-             "24). Ratios are ratios of expected values, E[X] / E[Y], everywhere."),
+             "Incentive cost, paid-anyway share, aid per additional enrollee; evidence share. Ratios are ratios of expected values, E[X] / E[Y], everywhere."),
             ("Mode", ("Reproduce build: the Reproduce sheet holds loaded yields, admit rates, awards, pool settings and "
                       "tuition. With the Inputs mode at Reproduce the Ledgers take the loaded yields (all three cases, no "
                       "response, shift, floor or cap) and the loaded tuition; at Live they take the response yields and "
@@ -4982,14 +5049,16 @@ class Book:
                              "proportion), and step sizes (award difference between adjacent score bands within each "
                              "residency x segment x GPA class, per scenario). Plain tables: no threshold, color or "
                              "message."),
-            ("Not built here", "Anything deferred in DECISIONS.md."),
-            ("Interface contract", "Named ranges (spec section 15 item 11; canonical names, no aliases): " + ", ".join(
+            ("Not built here", "Features decided for later, such as multi-year projections, a goal-seek helper and "
+                               "dashboard views, are not built in this prototype."),
+            ("Interface contract", "Named ranges read by other tools (canonical names, no aliases): " + ", ".join(
                 rn for rn, _, _, _ in K.contract_table()) + ". The Summary ranges sit below its print area with the "
                 "pool strip's working values (not printed). AWARD_MATRIX is on the What-If sheet (resolved award); STEP_SIZES "
                 "is on Distribution. p_segment_goal_exact is Python only (the Summary shows a static copy)."),
-            ("Handling", "Small cells are shown (small_cell_policy: " + cfg["client"]["small_cell_policy"]
-             + "). Files go only to the client's named roles through the secure channel (methodology section 9). "
-               "Client-facing use needs Jason's review first."),
+            ("Handling", "Every cell is shown: this prototype applies no small-cell suppression (small_cell_policy: "
+             + cfg["client"]["small_cell_policy"] + "). Files go only to the client's named roles through the secure "
+               "channel; material for anyone else needs small-cell suppression applied outside this workbook first. "
+               "Client-facing use needs the analyst's review first."),
         ]
         for a, b in sections:
             self.txt("README", r, 0, a, "hl")
@@ -5006,6 +5075,8 @@ def write(run, path, sentinel=False):
     if getattr(bk, "chart_inserts", None) is not None:
         CH.save(path, bk.chart_inserts, {"print": bk.chart_print, "overview_print_rows": bk.overview_last_row + 1,
                                           "overview_print": bk.overview_print,
+                                          "about_sheet": ABOUT, "about_print_rows": bk.about_last_row + 1,
+                                          "about_paras": list(bk.about_paras),
                                          "overview_cols": 2 + len(bk.S),
                                          "overview_widths": [40, 46] + [14] * len(bk.S)})
     layout = {"r0l": bk.r0l, "ltot": bk.ltot, "lblock": bk.lblock, "lstat": bk.lstat, "r0v": bk.r0v,
@@ -5018,6 +5089,8 @@ def write(run, path, sentinel=False):
               # CP-3 to CP-5: Summary rows by dictionary id and instance; Overview cells; chart titles, notes, refs
               "srow": {k: v[0] for k, v in getattr(bk, "srow", {}).items()},
               "overview_cells": dict(getattr(bk, "overview_cells", {})),
+              "about_target_row": getattr(bk, "about_target_row", None),     # [v0.6.8, PP-13]
+              "about_paras": list(getattr(bk, "about_paras", [])),
               "chart_meta": list(getattr(bk, "chart_meta", [])),
               "chart_label_rows": list(getattr(bk, "chart_label_rows", [])),   # [v0.6.7, item 1] one per page
               "strip_pos": dict(getattr(bk, "strip_pos", {})),

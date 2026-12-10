@@ -4,7 +4,7 @@ A template is a list of parts: literal text, or (key, format). `text(parts, valu
 `formula(parts, refs)` renders an Excel formula from cell references, using only `&`, `TEXT` and `IF`. Both forms use
 the same formats, so the workbook's narrative cells equal the Python text after recalculation (test 18).
 
-Formats: raw (text as is), g (number, general), poolx (the pool multiplier: "the same as last year" at 1, else "m x
+Formats: raw (text as is), members (" (members label)" of the active segment, or ""; v0.6.8, PP-20), g (number, general), poolx (the pool multiplier: "the same as last year" at 1, else "m x
 last year's"), d1 (one decimal), usd (whole dollars), musd ($ millions, two
 decimals), pct0 and pct1 (ratio shown as percent), pp1 (a value already in percent, one decimal), prob (probability;
 "under 5%" and "over 95%" while the shock is illustrative or public), seg_d1 (one decimal, or the segment's text when the segment
@@ -31,6 +31,8 @@ SCOPE_WORDS = {"residency_out": "out-of-state admits", "segment": "the priority 
 
 
 def _py(v, fmt, ctx):
+    if fmt == "members":                   # [v0.6.8, PP-20] " (members label)" of the active segment, or ""
+        return f" ({v})" if v else ""
     if fmt == "scope":
         return SCOPE_WORDS.get(v, "" if v is None else str(v))
     if fmt == "raw":
@@ -67,6 +69,8 @@ def _xl(r, fmt, ctx):
         for k, w in reversed(list(SCOPE_WORDS.items())):
             f = f"IF({r}={xs(k)},{xs(w)},{f})"
         return f
+    if fmt == "members":                   # [v0.6.8, PP-20] r is the segment name; its members label from Inputs
+        return f'IF({r}="","",{xs(" (")}&INDEX(in_seg_members,MATCH({r},in_seg_names,0))&{xs(")")})'
     if fmt == "raw":
         return f"{r}"
     if fmt == "g":
@@ -145,7 +149,7 @@ def outcome_parts(n_score_thresholds, hold=False, floor_held=False):
               ("ntr_lo", "musd"), " to ", ("ntr_hi", "musd"), "), discount rate (entering class, first year) ",
               ("discount", "pct1"), ". Tuition ", ("tuition", "usd"), " (+", ("p", "pp1"), "%); class target ",
               ("target", "g"), " (cap ", ("cap", "g"), "); incentive ", ("bonus", "usd"), " to ", ("scope", "scope"),
-              "; priority segment ", ("segment_name", "raw"), ": ", ("segment_enrolled", "seg_d1"),
+              "; priority segment", ("segment_name", "members"), ": ", ("segment_enrolled", "seg_d1"),
               " students. ", ("evidence", "pct0"), " of expected students are in groups whose yield is "
               "extrapolated beyond past awards."]
     return parts
@@ -215,7 +219,9 @@ def values(run, vals, s):
         "ntr": d["ntr_y1"], "ntr_lo": d["ntr_lo90"], "ntr_hi": d["ntr_hi90"],
         "discount": d["discount_entering_y1"], "tuition": lv.tuition, "p": s.tuition_increase_pct,
         "target": s.class_target, "cap": s.class_cap, "bonus": s.bonus_usd, "scope": s.bonus_scope,
-        "segment_name": L.active_segment(cfg, s) or "", "segment_enrolled": d["segment_enrolled"],
+        "segment_name": next((sg["members_label"] for sg in cfg["segments"] if sg["name"] == L.active_segment(cfg, s)),
+                             ""),                               # [v0.6.8, PP-20] the members label, not the code name
+        "segment_enrolled": d["segment_enrolled"],
         "evidence": d["evidence_extrapolated_share"],
     }
     for i, t in enumerate(cfg["score"]["median_thresholds"]):

@@ -20,7 +20,13 @@ overwrites; tests pass --report with a temporary path). Exit status 0 when every
 formula and matches; 1 otherwise; 2 when the file is refused.
 
 For a non-synthetic build (data from a CSV), pass --data with the CSV path. --config and --scenarios override the
-paths on RunLog.
+paths on RunLog. A build made with a local config (--config-local, BR-10; every client build) needs the same local
+config here, --config-local PATH, which is passed to the rebuild [v0.6.8, PP-03]; without it the rebuild's id would
+differ. The path is refused inside the repository, as by the build. A saved copy whose RunLog names a local config is
+refused when --config-local is not given.
+
+    ../../.venv/bin/python tests/compare_excel_saved.py <saved copy.xlsx> --config-local <outside the repository>/local.yaml \
+        --data <outside the repository>/cells.csv
 
 Reproduce builds (R3-3; RunLog 'mode' Reproduce) are compared the same way. Build the sentinel copy with
 
@@ -97,6 +103,9 @@ def main(argv=None):
     ap.add_argument("--scenarios", help="scenario file (default: RunLog 'scenarios')")
     ap.add_argument("--data", help="cells CSV for a non-synthetic build (default: the synthetic seed on RunLog)")
     ap.add_argument("--fixture", help="validation fixture for a reproduce build (default: YA_FIXTURE_PATH)")
+    ap.add_argument("--config-local", default=None, metavar="PATH",
+                    help="the local config the build used (outside the repository; BR-10), passed to the rebuild "
+                         "[v0.6.8, PP-03]")
     ap.add_argument("--show", type=int, default=15, help="mismatches to print per sheet")
     ap.add_argument("--report", help="report path (default output/excel_check/<build_id>.json; tests pass a temporary "
                                      "path)")
@@ -111,6 +120,21 @@ def main(argv=None):
     if "Excel" not in app:
         print("note: the file was not last saved by Microsoft Excel; the comparison still runs on its stored values")
 
+    # [v0.6.8, PP-03] the local config: refused inside the repository (as by the build), required when RunLog names one
+    from sw.config import ConfigError, check_local_config_path
+    if args.config_local is not None:
+        try:
+            check_local_config_path(args.config_local)
+        except ConfigError as e:
+            print(f"refused: {e}")
+            return 2
+        if not os.path.exists(args.config_local):
+            print(f"missing input: {args.config_local} (--config-local)")
+            return 2
+    elif log.get("config, local (merged over config)"):
+        print(f"refused: the build used a local config ({log.get('config, local (merged over config)')}); pass it with "
+              "--config-local PATH so the rebuild merges it")
+        return 2
     reproduce = str(log.get("mode", "")).startswith("Reproduce")
     cfg_path = args.config or os.path.join(ROOT, log.get("config", ""))
     scen_path = args.scenarios or os.path.join(ROOT, log.get("scenarios", ""))
@@ -149,12 +173,13 @@ def main(argv=None):
         if reproduce:
             from sw import reproduce as R
             if fixture:
-                res = R.run_fixture(fixture, tmp, cfg_path, sentinel=True)
+                res = R.run_fixture(fixture, tmp, cfg_path, sentinel=True, config_local=args.config_local)
                 path, info = res["path"], res["info"]
             else:
                 path, info = R.build_synthetic(tmp, seed, sentinel=True)
         else:
-            path, info = build.build(cfg_path, data, scen_path, tmp, seed=seed, sentinel=True)
+            path, info = build.build(cfg_path, data, scen_path, tmp, seed=seed, sentinel=True,
+                                     config_local=args.config_local)
         if info["build_id"] != log.get("build id"):
             print(f"refused: build id differs: saved copy {log.get('build id')!r}, rebuilt {info['build_id']!r}. The "
                   "inputs or the generator code (sw/*.py) changed since that build; rebuild and save again.")

@@ -4,6 +4,20 @@
 
 ## 1. Decisions by date
 
+### December 10, 2026 (Jason): polish fix pass reviewed; desktop Excel; final polish follow-up (spec 0G)
+
+| Decision | IDs |
+|---|---|
+| Polish fix pass built (`Report_Polish_Fix_Build.md`; synthetic build `067384196fbb`; final runs one at a time: suite 472 passed, 3 skipped with the fixture, 402 and 73 without; mutation 277 of 277 Python and 219 of 219 Excel caught by a failing test, 0 timeouts; label review v4 written) and reviewed (`Review_Polish_Fix_Build.md`: suite 473 and 403 on the final tree; every named range equals the polish checkpoint's apart from the synthetic members label; independent scans clean; About These Figures one page, Overview frozen at B5; the target and plausible-span sentences, the timeout status, the small-cell refusal and the comparison with a local config shown; no Critical, High or Medium finding; ten Low, four nits). Desktop Excel for Mac on `067384196fbb`: 64,564 formula cells including About These Figures, 0 value mismatches, 0 at -999, 0 formula differences (`output/excel_check/067384196fbb.json`). Not yet accepted: PF-01 and PF-02 first | Polish fix pass |
+| PF-02: the Checks message for negative continuing revenue (CK-053) prints two config keys to the client, and it fires on Richmond's `all_jd` basis after a What-If tuition edit. Plain wording, and a test that scans every message constant, not only messages that fire in a built workbook | PF-02 |
+| PF-01, PF-03, PF-06: the break-even note still wraps to four lines and the pool what-if title still reads out of order; the print rules get tests and mutants so the suite can catch them | PF-01, PF-03, PF-06 |
+| PF-04: `--standing` counts every defined mutant, so one never run counts as unresolved; the documentation cites the standing figures | PF-04 |
+| PF-05, PF-07, PF-08, PF-09, PF-11 to PF-13: fixed in the follow-up. PF-10 (conservative row heights, choice 14) waits for Jason's PDF read. PF-14 stays (invisible; the spec's function list has no TRIM) | PF-05 to PF-14 |
+| Builder's choices 1 to 14 accepted. Choice 9 (the target sentence's placement) is rechecked on the first Richmond render (PD-2) | Fix choices |
+| The final polish follow-up (spec 0G) carries the PF items above and Jason's marks on label review v3 (`review note` column, in a copy he names) and v4, and his PDF notes. Then a focused reviewer, the desktop Excel check, tag `polish-accepted` | 0G |
+
+**Next.** Checkpoint commit of the fix pass; Jason's label and PDF marks; the 0G builder; a focused reviewer; the desktop Excel check; `polish-accepted`. PD-2 waits on Richmond (OD-09, OD-18).
+
 ### December 9, 2026 (Jason): polish pass reviewed; desktop Excel; polish fix pass (spec 0F)
 
 | Decision | IDs |

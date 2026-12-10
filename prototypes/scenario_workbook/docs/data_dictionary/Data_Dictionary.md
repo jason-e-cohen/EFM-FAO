@@ -13,10 +13,10 @@ Columns: `role` follows Methods_Reference section 8 (primary, derived, display; 
 | [Inputs: cell data](#layer-input-data) | 10 | 10 | 0 | 0 |
 | [Inputs: other workbook cells](#layer-input-workbook) | 11 | 0 | 11 | 0 |
 | [Ledger columns](#layer-ledger) | 40 | 18 | 20 | 2 |
-| [Outputs](#layer-output) | 360 | 121 | 219 | 20 |
-| [Checks](#layer-check) | 56 | 0 | 56 | 0 |
+| [Outputs](#layer-output) | 361 | 121 | 220 | 20 |
+| [Checks](#layer-check) | 60 | 0 | 60 | 0 |
 | [Internals](#layer-internal) | 65 | 0 | 1 | 64 |
-| Total | 665 | 229 | 348 | 88 |
+| Total | 670 | 229 | 353 | 88 |
 
 - [Index by analyst name](#index-by-analyst-name)
 
@@ -7815,7 +7815,7 @@ Block title of the notes on method.
 Title of the Overview sheet.
 
 - Client label: "Overview: Scenarios at a Glance" (drafted, for review)
-- Client definition: The headline results of every scenario on up to three pages, in the middle case of aid responsiveness; the less and more responsive cases appear in the Summary.
+- Client definition: The headline results of every scenario in one table, in the middle case of aid responsiveness; the less and more responsive cases appear in the Summary.
 - Section A, order -10, tier headline
 - Excel: Overview!A1
 - Unit: text; dimensions: scalar
@@ -7823,7 +7823,24 @@ Title of the Overview sheet.
 - Fed by: none
 - Feeds: none
 - Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
-- References: spec 0B (CP-1 to CP-5); tests: 28
+- References: spec 0B (CP-1 to CP-5); spec 0F item 1 (N47); tests: 28
+
+<a id="OUT-369"></a>
+
+#### OUT-369 `about_title`: About These Figures
+
+Title of the About These Figures sheet (N47).
+
+- Client label: "About These Figures" (drafted, for review)
+- Client definition: Key terms, the scenarios in a line each, and what shapes the figures, before the Overview.
+- Section A, order -10.5, tier headline
+- Excel: About These Figures!A1
+- Unit: text; dimensions: scalar
+- Formula: fixed text
+- Fed by: none
+- Feeds: none
+- Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
+- References: spec 0F item 1 (N47); tests: 28; 35
 
 <a id="OUT-260"></a>
 
@@ -8560,205 +8577,205 @@ Growth to date counts complete applications at or above the top score group only
 
 #### OUT-325 `key_terms_title`: Key terms
 
-Overview block heading (N2 a).
+About These Figures block heading (N2 a).
 
 - Client label: "Key terms" (drafted, for review)
 - Client definition: Heading of the Overview's key terms.
 - Section A, order -6, tier headline
-- Excel: Overview sheet, block under the label line
+- Excel: About These Figures sheet (N47), block under the label line
 - Unit: text; dimensions: scalar
 - Formula: fixed text
 - Fed by: none
 - Feeds: none
 - Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
-- References: spec 0E (polish pass); tests: 28
+- References: spec 0E (polish pass); spec 0F item 1 (N47); tests: 28
 
 <a id="OUT-326"></a>
 
 #### OUT-326 `key_term_middle`: Key term: middle case
 
-Overview key term (N2 a).
+About These Figures key term (N2 a).
 
 - Client label: "Middle case: the expected response of admitted students to aid; every figure on the Overview uses it." (drafted, for review)
 - Client definition: What the middle case is.
 - Section A, order -5.9, tier headline
-- Excel: Overview sheet, block under the label line
+- Excel: About These Figures sheet (N47), block under the label line
 - Unit: text; dimensions: scalar
 - Formula: fixed text
 - Fed by: none
 - Feeds: none
 - Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
-- References: spec 0E (polish pass); tests: 28
+- References: spec 0E (polish pass); spec 0F item 1 (N47); tests: 28
 
 <a id="OUT-327"></a>
 
 #### OUT-327 `key_term_cases`: Key term: the cases
 
-Overview key term (N2 a); {less} and {more} are the low and high response slopes over the middle slope in words (for example 'about half as', 'about one and a half times as'), filled at build.
+About These Figures key term (N2 a); {less} and {more} are the low and high response slopes over the middle slope in words (for example 'about half as', 'about one and a half times as'), filled at build.
 
 - Client label: "Less and more responsive cases: admitted students {less} responsive to aid as in the middle case, or {more} responsive; the Summary shows both." (drafted, for review)
 - Client definition: What the less and more responsive cases are, in plain words.
 - Section A, order -5.8, tier headline
-- Excel: Overview sheet, block under the label line
+- Excel: About These Figures sheet (N47), block under the label line
 - Unit: text; dimensions: scalar
 - Formula: fixed text
 - Fed by: none
 - Feeds: none
 - Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
-- References: spec 0E (polish pass); tests: 28
+- References: spec 0E (polish pass); spec 0F item 1 (N47); tests: 28
 
 <a id="OUT-328"></a>
 
 #### OUT-328 `key_term_range`: Key term: likely range
 
-Overview key term (N2 a).
+About These Figures key term (N2 a).
 
 - Client label: "Likely range (90%): the class or revenue lands inside it in about nine years in ten, allowing for enrollment chance and year-to-year variation." (drafted, for review)
 - Client definition: What a likely range is.
 - Section A, order -5.7, tier headline
-- Excel: Overview sheet, block under the label line
+- Excel: About These Figures sheet (N47), block under the label line
 - Unit: text; dimensions: scalar
 - Formula: fixed text
 - Fed by: none
 - Feeds: none
 - Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
-- References: spec 0E (polish pass); tests: 28
+- References: spec 0E (polish pass); spec 0F item 1 (N47); tests: 28
 
 <a id="OUT-329"></a>
 
 #### OUT-329 `key_term_chance`: Key term: chance
 
-Overview key term (N2 a).
+About These Figures key term (N2 a).
 
 - Client label: "Chance: how often an outcome happens across the likely outcomes of the scenario's admit plan, as a percentage." (drafted, for review)
 - Client definition: What a chance is.
 - Section A, order -5.6, tier headline
-- Excel: Overview sheet, block under the label line
+- Excel: About These Figures sheet (N47), block under the label line
 - Unit: text; dimensions: scalar
 - Formula: fixed text
 - Fed by: none
 - Feeds: none
 - Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
-- References: spec 0E (polish pass); tests: 28
+- References: spec 0E (polish pass); spec 0F item 1 (N47); tests: 28
 
 <a id="OUT-330"></a>
 
 #### OUT-330 `key_term_mean`: Key term: mean and projected
 
-Overview key term (N2 a).
+About These Figures key term (N2 a).
 
 - Client label: "(mean): an average over the likely outcomes; (projected): follows directly from the scenario's settings, with no chance involved." (drafted, for review)
 - Client definition: What (mean) and (projected) after a label mean.
 - Section A, order -5.5, tier headline
-- Excel: Overview sheet, block under the label line
+- Excel: About These Figures sheet (N47), block under the label line
 - Unit: text; dimensions: scalar
 - Formula: fixed text
 - Fed by: none
 - Feeds: none
 - Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
-- References: spec 0E (polish pass); tests: 28
+- References: spec 0E (polish pass); spec 0F item 1 (N47); tests: 28
 
 <a id="OUT-331"></a>
 
 #### OUT-331 `scenarios_title`: Scenarios
 
-Overview block heading (N2 b): one line per scenario from its description.
+About These Figures block heading (N2 b): one line per scenario from its description.
 
 - Client label: "Scenarios" (drafted, for review)
 - Client definition: Heading of the Overview's scenario lines.
 - Section A, order -5, tier headline
-- Excel: Overview sheet, block under the label line
+- Excel: About These Figures sheet (N47), block under the label line
 - Unit: text; dimensions: scalar
 - Formula: fixed text
 - Fed by: none
 - Feeds: none
 - Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
-- References: spec 0E (polish pass); tests: 28
+- References: spec 0E (polish pass); spec 0F item 1 (N47); tests: 28
 
 <a id="OUT-332"></a>
 
 #### OUT-332 `shapes_title`: What shapes these figures
 
-Overview block heading (N2 c).
+About These Figures block heading (N2 c).
 
 - Client label: "What shapes these figures" (drafted, for review)
 - Client definition: Heading of the Overview's narrative on the main assumptions and inputs.
 - Section A, order -4, tier headline
-- Excel: Overview sheet, block under the label line
+- Excel: About These Figures sheet (N47), block under the label line
 - Unit: text; dimensions: scalar
 - Formula: fixed text
 - Fed by: none
 - Feeds: none
 - Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
-- References: spec 0E (polish pass); tests: 28
+- References: spec 0E (polish pass); spec 0F item 1 (N47); tests: 28
 
 <a id="OUT-333"></a>
 
 #### OUT-333 `shapes_case`: Narrative: the middle case
 
-Overview narrative sentence (N2 c), a formula: {less} and {more} are the low and high response slopes over the middle slope on Inputs, in words.
+About These Figures narrative sentence (N2 c), a formula: {less} and {more} are the low and high response slopes over the middle slope on Inputs, in words.
 
 - Client label: "The middle case assumes admitted students respond to aid as expected; the less and more responsive cases set that response at {less} and {more} its expected strength." (drafted, for review)
 - Client definition: The middle case and the tolerance around it, in plain words.
 - Section A, order -3.9, tier headline
-- Excel: Overview sheet, block under the label line
+- Excel: About These Figures sheet (N47), block under the label line
 - Unit: text; dimensions: scalar
 - Formula: fixed text
 - Fed by: none
 - Feeds: none
 - Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
-- References: spec 0E (polish pass); tests: 28
+- References: spec 0E (polish pass); spec 0F item 1 (N47); tests: 28
 
 <a id="OUT-334"></a>
 
 #### OUT-334 `shapes_plausible`: Narrative: plausible outcomes
 
-Overview sentence on the plausible class sizes beside the acceptable range and the cap; a formula on Inputs.
+About These Figures sentence on the plausible class sizes beside the acceptable range and the cap (the ceiling); a formula on Inputs; printed only when the config sets a plausible range.
 
-- Client label: "Class sizes from {plo} to {phi} are shown as plausible outcomes, beside the acceptable range of {lo} to {hi} students and the class cap of {cap}, so the figures show what a miss looks like on either side." (drafted, for review)
+- Client label: "If the admit plan is not adjusted, classes from {plo} to {phi} are plausible; the acceptable range is {lo} to {hi} and the ceiling {cap}." (drafted, for review)
 - Client definition: The plausible outcomes beside the acceptable range and the cap.
 - Section A, order -3.8, tier headline
-- Excel: Overview sheet, block under the label line
+- Excel: About These Figures sheet (N47), block under the label line
 - Unit: text; dimensions: scalar
 - Formula: fixed text
 - Fed by: none
 - Feeds: none
 - Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
-- References: spec 0E (polish pass); PDF notes N2 c and N7; tests: 28
-
-<a id="OUT-335"></a>
-
-#### OUT-335 `shapes_range_only`: Narrative: acceptable range
-
-Overview sentence used when no plausible class range is set; a formula on Inputs.
-
-- Client label: "The acceptable range is {lo} to {hi} students and the class cap is {cap}." (drafted, for review)
-- Client definition: The acceptable range and the cap, when no plausible outcomes are set.
-- Section A, order -3.75, tier headline
-- Excel: Overview sheet, block under the label line
-- Unit: text; dimensions: scalar
-- Formula: fixed text
-- Fed by: none
-- Feeds: none
-- Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
-- References: spec 0E (polish pass); PDF note N2 c; tests: 28
+- References: spec 0E (polish pass); PDF notes N2 c and N7; spec 0F item 1 (N47); spec 0F item 3 (PP-17); tests: 28
 
 <a id="OUT-336"></a>
 
 #### OUT-336 `shapes_inputs`: Narrative: main inputs
 
-Overview narrative sentence (N2 c), a formula: {s} is s on Inputs.
+About These Figures narrative sentence (N2 c), a formula: {s} is s on Inputs.
 
 - Client label: "Set by the client on the What-If sheet: the application multiple, tuition, the class target, any incentive and any yield shift. Calculated from the history: the year-to-year variation ({s}) and each group's base yield. The figures describe the scenarios and recommend none of them." (drafted, for review)
 - Client definition: The main inputs, client-set and calculated.
 - Section A, order -3.7, tier headline
-- Excel: Overview sheet, block under the label line
+- Excel: About These Figures sheet (N47), block under the label line
 - Unit: text; dimensions: scalar
 - Formula: fixed text
 - Fed by: none
 - Feeds: none
 - Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
-- References: spec 0E (polish pass); tests: 28
+- References: spec 0E (polish pass); spec 0F item 1 (N47); tests: 28
+
+<a id="OUT-370"></a>
+
+#### OUT-370 `shapes_target_outside`: Narrative: class target outside the tested sizes
+
+About These Figures sentence, a formula on What-If and Inputs: one per scenario whose class target lies outside the supported range; empty otherwise. The Checks row stays.
+
+- Client label: "{scenario}: the class target of {target} lies outside the class sizes this workbook was tested for ({lo} to {hi}); its figures are computed but untested at that size." (drafted, for review)
+- Client definition: Names a scenario whose class target lies outside the class sizes the workbook was tested for.
+- Section A, order -3.65, tier headline
+- Excel: About These Figures sheet (N47), last sentence of What shapes these figures
+- Unit: text; dimensions: scenario
+- Formula: fixed text
+- Fed by: none
+- Feeds: none
+- Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
+- References: spec 0F item 2 (PP-13); spec section 2 (B5-1); tests: 35
 
 <a id="OUT-337"></a>
 
@@ -9089,7 +9106,7 @@ Chart axis title (N18, N19).
 
 Chart axis title (N18, N19).
 
-- Client label: "Chance the class exceeds the cap (%)" (drafted, for review)
+- Client label: "Chance (%)" (drafted, for review)
 - Client definition: A chart axis title, with its unit.
 - Section H, order 989.06, tier technical
 - Excel: Charts sheet, axis title
@@ -9312,20 +9329,20 @@ Checks sheet rows and the check messages.
 
 <a id="CK-001"></a>
 
-#### CK-001 `ALL_JD_NEEDS_CONTINUING`: all_jd needs continuing revenue
+#### CK-001 `ALL_JD_NEEDS_CONTINUING`: Continuing-student inputs missing
 
-Checks message when all_jd is chosen without continuing revenue.
+Checks message when the revenue goal counts all students and a continuing-student input is blank.
 
-- Client label: "ntr_goal_basis all_jd needs continuing.paying_count and continuing.awards_usd"
-- Client definition: none
+- Client label: "the revenue goal counts continuing students, but their paying count or award total is blank" (drafted, for review)
+- Client definition: A revenue goal over all students needs both continuing-student inputs.
 - Section H, order 1447, tier technical
 - Excel: sw/labels.py constant; text as shown in the workbook
 - Unit: text; dimensions: scalar
 - Formula: fixed text
 - Fed by: none
 - Feeds: [CK-030](#CK-030)
-- Role: display; response: N; shock: N; detail: supporting; client-safe: N; status: live
-- References: spec 4; sw/labels.py; tests: 26
+- Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
+- References: spec 4; sw/labels.py; spec 0F item 9 (PP-11); tests: 26
 
 <a id="CK-002"></a>
 
@@ -9503,16 +9520,16 @@ Reproduce check message.
 
 Checks summary for a cohort without 509 figures.
 
-- Client label: "not run: no ABA 509 figures for {y} (aba_509_by_cohort)"
-- Client definition: none
+- Client label: "not run: no ABA 509 figures given for {y}" (drafted, for review)
+- Client definition: No public 509 figures were entered for that class.
 - Section H, order 1494, tier technical
 - Excel: sw/labels.py constant; text as shown in the workbook
 - Unit: text; dimensions: scalar
 - Formula: fixed text
 - Fed by: none
 - Feeds: [CK-032](#CK-032)
-- Role: display; response: N; shock: N; detail: supporting; client-safe: N; status: live
-- References: spec 4; sw/labels.py; tests: 3
+- Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
+- References: spec 4; sw/labels.py; spec 0F item 9 (PP-11); tests: 3
 
 <a id="CK-013"></a>
 
@@ -9584,20 +9601,20 @@ In a reproduce build, says whether the Ledgers read the loaded values or the res
 
 <a id="CK-017"></a>
 
-#### CK-017 `Rounding probe: ROUND({expr}, 0); the argument is one binary step below 2.5. {rest}`: Check: shows the spreadsheet engine's rounding of a value one binary step below a half, so a desktop excel check can report it
+#### CK-017 `probe_cell`: Check: the spreadsheet program's rounding of a borderline value
 
-Shows the spreadsheet engine's rounding of a value one binary step below a half, so a desktop Excel check can report it.
+Shows the spreadsheet program's rounding of a value one binary step below a half, so the desktop Excel comparison can report it.
 
-- Client label: "Rounding probe: ROUND({expr}, 0); the argument is one binary step below 2.5. {rest}" (drafted, for review)
-- Client definition: A test of how the spreadsheet rounds a borderline value; Python and spreadsheet engines should agree.
+- Client label: "Rounding check: a value just below two and a half, rounded to a whole number" (drafted, for review)
+- Client definition: Shows how this spreadsheet program rounds a borderline value; the analyst compares it across programs.
 - Section H, order 1499, tier technical
 - Excel: Checks sheet, row(s) headed by this text; column B scope, column C result
 - Unit: text; dimensions: scalar
 - Formula: fixed: ROUND(0.35/0.14, 0) evaluated by the spreadsheet engine
 - Fed by: none
 - Feeds: none
-- Role: derived; response: N; shock: N; detail: supporting; client-safe: N; status: reproduce only
-- References: R3-3; R4-17; tests: 3
+- Role: derived; response: N; shock: N; detail: supporting; client-safe: Y; status: reproduce only
+- References: R3-3; R4-17; spec 0F item 9 (PP-11); tests: 3
 
 <a id="CK-018"></a>
 
@@ -9720,20 +9737,20 @@ Every yield lies between 0 and 1.
 
 <a id="CK-025"></a>
 
-#### CK-025 `Tuition formula reproduces the step {y0} to {y1} (increase rounded to 0.1%, tuition to tuition_rounding_usd)`: Check: the tuition rounding rule reproduces each history step
+#### CK-025 `tuition_rounding_usd`: Check: the tuition rounding rule reproduces each history step
 
 The tuition rounding rule reproduces each history step.
 
-- Client label: "Tuition formula reproduces the step {y0} to {y1} (increase rounded to 0.1%, tuition to tuition_rounding_usd)"
-- Client definition: none
+- Client label: "Tuition rule reproduces the step {y0} to {y1} (increase rounded to a tenth of a percent, tuition to the rounding unit)" (drafted, for review)
+- Client definition: The tuition rule rebuilds each past tuition from the year before.
 - Section H, order 1507, tier technical
 - Excel: Checks sheet, row(s) headed by this text; column B scope, column C result
 - Unit: text; dimensions: cohort
 - Formula: OK or a message
 - Fed by: [IN-008](#IN-008), [IN-012](#IN-012)
 - Feeds: none
-- Role: derived; response: N; shock: N; detail: supporting; client-safe: N; status: live
-- References: spec 7; sw/workbook.py w_checks; tests: 3
+- Role: derived; response: N; shock: N; detail: supporting; client-safe: Y; status: live
+- References: spec 7; sw/workbook.py w_checks; spec 0F item 9 (PP-11); tests: 3
 
 <a id="CK-026"></a>
 
@@ -9788,54 +9805,54 @@ Each class target is inside the supported range, else the class-target notice.
 
 <a id="CK-029"></a>
 
-#### CK-029 `Spend against budget_total (Middle case; budget_basis: total aid, or merit only)`: Check: middle-case spend (total aid or merit, by the budget basis) against the budget, when one is set
+#### CK-029 `budget_total`: Check: middle-case aid spending against the budget, when one is set
 
-Middle-case spend (total aid or merit, by the budget basis) against the budget, when one is set.
+Middle-case spending (total aid, or merit aid only, as the budget basis says) against the budget, when one is set; otherwise 'not set (no budget entered)'.
 
-- Client label: "Spend against budget_total (Middle case; budget_basis: total aid, or merit only)"
-- Client definition: none
+- Client label: "Aid spending against the aid budget (Middle case; total aid, or merit aid only, as set)" (drafted, for review)
+- Client definition: Expected aid spending in the middle case against the budget, when a budget is entered.
 - Section H, order 1511, tier technical
 - Excel: Checks sheet, row(s) headed by this text; column B scope, column C result
 - Unit: text; dimensions: scenario
 - Formula: OK or a message
 - Fed by: [IN-038](#IN-038), [IN-039](#IN-039), [OUT-037](#OUT-037), [OUT-033](#OUT-033)
 - Feeds: none
-- Role: derived; response: N; shock: N; detail: supporting; client-safe: N; status: live
-- References: spec 7; sw/workbook.py w_checks; tests: 3; 19
+- Role: derived; response: N; shock: N; detail: supporting; client-safe: Y; status: live
+- References: spec 7; sw/workbook.py w_checks; spec 0F item 9 (PP-11); tests: 3; 19
 
 <a id="CK-030"></a>
 
-#### CK-030 `Revenue goal: ntr_goal_basis all_jd needs continuing.paying_count and continuing.awards_usd`: Check: flags all_jd without continuing revenue
+#### CK-030 `Revenue goal: ntr_goal_basis all_jd needs continuing.paying_count and continuing.awards_usd`: Check: continuing-student inputs given for an all-student goal
 
-Flags all_jd without continuing revenue.
+Flags a revenue goal over all students when a continuing-student input is blank.
 
-- Client label: "Revenue goal: ntr_goal_basis all_jd needs continuing.paying_count and continuing.awards_usd"
-- Client definition: none
+- Client label: "Revenue goal: continuing-student inputs given when the goal counts all students" (drafted, for review)
+- Client definition: A revenue goal over all students needs the continuing students' paying count and award total.
 - Section H, order 1512, tier technical
 - Excel: Checks sheet, row(s) headed by this text; column B scope, column C result
 - Unit: text; dimensions: scalar
 - Formula: OK or a message
 - Fed by: [IN-035](#IN-035), [IN-036](#IN-036), [CK-001](#CK-001)
 - Feeds: none
-- Role: derived; response: N; shock: N; detail: supporting; client-safe: N; status: live
-- References: spec 7; sw/workbook.py w_checks; tests: 26
+- Role: derived; response: N; shock: N; detail: supporting; client-safe: Y; status: live
+- References: spec 7; sw/workbook.py w_checks; spec 0F item 9 (PP-11); tests: 26
 
 <a id="CK-031"></a>
 
-#### CK-031 `History reconciliation {y}: grid-implied merit (enrolled x award over cells) against reported merit (merit_actual_by_cohort; percent gap)`: Check: grid-implied merit for a history cohort against reported merit, as a percent gap, when reported merit is given
+#### CK-031 `History reconciliation {y}: grid-implied merit (enrolled x award over cells) against reported merit (merit_actual_by_cohort; percent gap)`: Check: implied merit aid against reported merit aid, by past class
 
-Grid-implied merit for a history cohort against reported merit, as a percent gap, when reported merit is given.
+Merit aid implied by the group data for a past class against the reported figure, as a percent gap; 'not run: no reported merit aid for' the class when none is given.
 
-- Client label: "History reconciliation {y}: grid-implied merit (enrolled x award over cells) against reported merit (merit_actual_by_cohort; percent gap)"
-- Client definition: none
+- Client label: "History reconciliation {y}: merit aid implied by the groups (enrolled x award) against reported merit aid (percent gap)" (drafted, for review)
+- Client definition: Merit aid rebuilt from the group data against the merit aid reported for that class.
 - Section H, order 1513, tier technical
 - Excel: Checks sheet, row(s) headed by this text; column B scope, column C result
 - Unit: text; dimensions: cohort
 - Formula: OK or a message
 - Fed by: [IN-124](#IN-124), [IN-123](#IN-123), [IN-040](#IN-040)
 - Feeds: none
-- Role: derived; response: N; shock: N; detail: supporting; client-safe: N; status: live
-- References: spec 7; Q-8f; sw/ledger.py history_reconciliation; tests: 3; 19
+- Role: derived; response: N; shock: N; detail: supporting; client-safe: Y; status: live
+- References: spec 7; Q-8f; sw/ledger.py history_reconciliation; spec 0F item 9 (PP-11); tests: 3; 19
 
 <a id="CK-032"></a>
 
@@ -9958,54 +9975,54 @@ Rebuild needed when the first median threshold, which fixes the trim order, chan
 
 <a id="CK-038"></a>
 
-#### CK-038 `Trim order: trim.protect_segment equals its value at build`: Check: rebuild needed when the segment protection rule changes
+#### CK-038 `Trim order: trim.protect_segment equals its value at build`: Check: rebuild needed when the segment protection setting changes
 
-Rebuild needed when the segment protection rule changes.
+Rebuild needed when the segment protection setting changes.
 
-- Client label: "Trim order: trim.protect_segment equals its value at build"
-- Client definition: none
+- Client label: "Trimming order: the segment protection setting equals its value at build" (drafted, for review)
+- Client definition: The trimming order was set at build; a changed protection setting needs a rebuild.
 - Section H, order 1520, tier technical
 - Excel: Checks sheet, row(s) headed by this text; column B scope, column C result
 - Unit: text; dimensions: scalar
 - Formula: OK or a message
 - Fed by: [IN-065](#IN-065), [CK-003](#CK-003)
 - Feeds: none
-- Role: derived; response: N; shock: N; detail: supporting; client-safe: N; status: live
-- References: spec 7; P2-06; tests: 18
+- Role: derived; response: N; shock: N; detail: supporting; client-safe: Y; status: live
+- References: spec 7; P2-06; spec 0F item 9 (PP-11); tests: 18
 
 <a id="CK-039"></a>
 
-#### CK-039 `Trim: trim.exempt_cells equals its value at build`: Check: rebuild needed when the exempt cells change
+#### CK-039 `Trim: trim.exempt_cells equals its value at build`: Check: rebuild needed when the exempt groups change
 
-Rebuild needed when the exempt cells change.
+Rebuild needed when the groups exempt from trimming change.
 
-- Client label: "Trim: trim.exempt_cells equals its value at build"
-- Client definition: none
+- Client label: "Trimming order: the groups exempt from trimming equal their value at build" (drafted, for review)
+- Client definition: The trimming order was set at build; changed exempt groups need a rebuild.
 - Section H, order 1521, tier technical
 - Excel: Checks sheet, row(s) headed by this text; column B scope, column C result
 - Unit: text; dimensions: scalar
 - Formula: OK or a message
 - Fed by: [IN-067](#IN-067), [CK-003](#CK-003)
 - Feeds: none
-- Role: derived; response: N; shock: N; detail: supporting; client-safe: N; status: live
-- References: spec 7; P2-06; tests: 18
+- Role: derived; response: N; shock: N; detail: supporting; client-safe: Y; status: live
+- References: spec 7; P2-06; spec 0F item 9 (PP-11); tests: 18
 
 <a id="CK-040"></a>
 
-#### CK-040 `Trim order: score.floor equals its value at build (protect_segment above_floor)`: Check: under above_floor, rebuild needed when the floor changes
+#### CK-040 `Trim order: score.floor equals its value at build (protect_segment above_floor)`: Check: rebuild needed when the score floor changes
 
-Under above_floor, rebuild needed when the floor changes.
+When the segment is protected above the floor, rebuild needed when the floor changes.
 
-- Client label: "Trim order: score.floor equals its value at build (protect_segment above_floor)"
-- Client definition: none
+- Client label: "Trimming order: the score floor equals its value at build (segment protected above the floor)" (drafted, for review)
+- Client definition: When the segment is protected above the score floor, a changed floor needs a rebuild.
 - Section H, order 1522, tier technical
 - Excel: Checks sheet, row(s) headed by this text; column B scope, column C result
 - Unit: text; dimensions: scalar
 - Formula: OK or a message
 - Fed by: [IN-016](#IN-016), [IN-065](#IN-065), [CK-003](#CK-003)
 - Feeds: none
-- Role: derived; response: N; shock: N; detail: supporting; client-safe: N; status: live
-- References: spec 0A A5, A7; tests: 23
+- Role: derived; response: N; shock: N; detail: supporting; client-safe: Y; status: live
+- References: spec 0A A5, A7; spec 0F item 9 (PP-11); tests: 23
 
 <a id="CK-041"></a>
 
@@ -10038,8 +10055,8 @@ Each percentile threshold must be a band lower bound.
 - Formula: OK or a message
 - Fed by: [IN-019](#IN-019), [IN-014](#IN-014)
 - Feeds: none
-- Role: derived; response: N; shock: N; detail: supporting; client-safe: N; status: live
-- References: spec 0A A7; tests: 23; 26
+- Role: derived; response: N; shock: N; detail: supporting; client-safe: Y; status: live
+- References: spec 0A A7; spec 0F item 9 (PP-11); tests: 23; 26
 
 <a id="CK-043"></a>
 
@@ -10133,15 +10150,15 @@ Compares the tuition formula with the loaded tuition.
 Checks summary for a cohort without client-reported figures.
 
 - Client label: "not run: no client-reported figures for {y}"
-- Client definition: Checks summary for a cohort without client-reported figures.
+- Client definition: No client-reported figures were entered for that class.
 - Section H, order 1494, tier technical
 - Excel: sw/labels.py constant; text as shown in the workbook
 - Unit: text; dimensions: scalar
 - Formula: fixed text
 - Fed by: none
 - Feeds: none
-- Role: display; response: N; shock: N; detail: supporting; client-safe: N; status: live
-- References: spec 0D; sw/labels.py; tests: 7; 32
+- Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
+- References: spec 0D; sw/labels.py; spec 0F item 9 (PP-11); tests: 7; 32
 
 <a id="CK-050"></a>
 
@@ -10189,78 +10206,146 @@ Per scenario, live from What-If: 'low end above the high end', else 'outside the
 - Excel: Checks sheet, row(s) headed by this text; column B scope, column C result
 - Unit: text; dimensions: scenario
 - Formula: OK or a message
-- Fed by: [IN-144](#IN-144), [IN-145](#IN-145), [IN-098](#IN-098), [IN-030](#IN-030)
+- Fed by: [IN-144](#IN-144), [IN-145](#IN-145), [IN-098](#IN-098), [IN-030](#IN-030), [CK-057](#CK-057), [CK-058](#CK-058), [CK-059](#CK-059), [CK-060](#CK-060)
 - Feeds: none
 - Role: derived; response: N; shock: N; detail: supporting; client-safe: Y; status: live
 - References: spec 0D PD-1.1 item 2 (C2, PD1-03); sw/workbook.py w_checks; tests: 3; 33
 
 <a id="CK-053"></a>
 
-#### CK-053 `Revenue goal: continuing revenue not negative (all_jd; paying count x the scenario's tuition less their award total)`: Check: derived continuing revenue is not negative
+#### CK-053 `Revenue goal: continuing revenue not negative (all_jd; paying count x the scenario's tuition less their award total)`: Check: continuing revenue is not negative
 
-Per scenario under all_jd: a warning naming the negative figure when continuing.awards_usd exceeds continuing.paying_count x the scenario's tuition, else OK (PD1-07).
+Per scenario, when the revenue goal counts all students: a warning naming the negative figure when the continuing award total exceeds the paying count x the scenario's tuition, else OK.
 
-- Client label: "Revenue goal: continuing revenue not negative (all_jd; paying count x the scenario's tuition less their award total)"
-- Client definition: none
+- Client label: "Revenue goal: continuing revenue not negative (when the goal counts all students: paying count x the scenario's tuition less their award total)" (drafted, for review)
+- Client definition: Continuing students' award total should not exceed what the paying students are charged.
 - Section H, order 1512.5, tier technical
 - Excel: Checks sheet, row(s) headed by this text; column B scope, column C result
 - Unit: text; dimensions: scalar
 - Formula: OK or a message
 - Fed by: [IN-035](#IN-035), [IN-036](#IN-036), [IN-137](#IN-137)
 - Feeds: none
-- Role: derived; response: N; shock: N; detail: supporting; client-safe: N; status: live
-- References: spec 0D PD-1.1 item 5 (PD1-07); sw/workbook.py w_checks; tests: 3; 33
+- Role: derived; response: N; shock: N; detail: supporting; client-safe: Y; status: live
+- References: spec 0D PD-1.1 item 5 (PD1-07); sw/workbook.py w_checks; spec 0F item 9 (PP-11); tests: 3; 33
 
 <a id="CK-054"></a>
 
 #### CK-054 `Class-size table: no cut in a score band left off the print`: Check: hidden band columns stay zero
 
-OK, or the bands left off the printed class-size table (no cut there at build) where an edit now cuts admitted students (N42).
+OK, or the bands left off the printed class-size table (no cut there at build) where an edit now cuts admitted students.
 
 - Client label: "Class-size table: no cut in a score band left off the print"
-- Client definition: none
+- Client definition: A score band left off the printed class-size table must show no cut; otherwise the print would hide one.
 - Section H, order 1512.6, tier technical
 - Excel: Checks sheet, row(s) headed by this text; column B scope, column C result
 - Unit: text; dimensions: scalar
 - Formula: OK or a message
 - Fed by: [OUT-127](#OUT-127)
 - Feeds: none
-- Role: derived; response: N; shock: N; detail: supporting; client-safe: N; status: live
-- References: spec 0E (polish pass); tests: 3; 34
+- Role: derived; response: N; shock: N; detail: supporting; client-safe: Y; status: live
+- References: spec 0E (polish pass); spec 0F item 9 (PP-11); tests: 3; 34
 
 <a id="CK-055"></a>
 
 #### CK-055 `Yield what-if: no group's yield pushed past its floor or cap at the largest change`: Check: yield bounds in the yield what-if
 
-OK at zero, otherwise the count of groups whose yield the largest yield change would push past a floor or cap, across scenarios (N44).
+OK at zero, otherwise the count of groups whose yield the largest yield change would push past a floor or cap, across scenarios.
 
 - Client label: "Yield what-if: no group's yield pushed past its floor or cap at the largest change"
-- Client definition: none
+- Client definition: Counts the groups whose yield would hit its floor or cap at the largest yield change shown.
 - Section H, order 1512.7, tier technical
 - Excel: Checks sheet, row(s) headed by this text; column B scope, column C result
 - Unit: text; dimensions: scalar
 - Formula: OK or a message
 - Fed by: [OUT-087](#OUT-087)
 - Feeds: none
-- Role: derived; response: N; shock: N; detail: supporting; client-safe: N; status: live
-- References: spec 0E (polish pass); tests: 3; 34
+- Role: derived; response: N; shock: N; detail: supporting; client-safe: Y; status: live
+- References: spec 0E (polish pass); spec 0F item 9 (PP-11); tests: 3; 34
 
 <a id="CK-056"></a>
 
 #### CK-056 `History: every past class has admitted and enrolled students`: Check: History cohorts for the year-to-year variation
 
-OK, or the past classes with no admitted or enrolled students; s_base then reads a message (R51-08).
+OK, or the past classes with no admitted or enrolled students; the year-to-year variation then reads a message.
 
 - Client label: "History: every past class has admitted and enrolled students"
-- Client definition: none
+- Client definition: The year-to-year variation needs admitted and enrolled students in every past class.
 - Section H, order 1512.8, tier technical
 - Excel: Checks sheet, row(s) headed by this text; column B scope, column C result
 - Unit: text; dimensions: scalar
 - Formula: OK or a message
 - Fed by: [IN-122](#IN-122), [IN-124](#IN-124)
 - Feeds: none
-- Role: derived; response: N; shock: N; detail: supporting; client-safe: N; status: live
-- References: spec 0E (polish pass); tests: 3; 34
+- Role: derived; response: N; shock: N; detail: supporting; client-safe: Y; status: live
+- References: spec 0E (polish pass); spec 0F item 9 (PP-11); tests: 3; 34
+
+<a id="CK-057"></a>
+
+#### CK-057 `RANGE_CHECK_ORDER`: Range out of order
+
+Checks message on the acceptable class range: the acceptable range is entered backwards.
+
+- Client label: "low end above the high end"
+- Client definition: The acceptable range is entered backwards.
+- Section H, order 1510.51, tier technical
+- Excel: sw/labels.py constant; text as shown in the workbook
+- Unit: text; dimensions: scalar
+- Formula: fixed text
+- Fed by: none
+- Feeds: [CK-052](#CK-052)
+- Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
+- References: spec 0D PD-1.1 item 2; spec 0E C7; spec 0F item 9 (PP-11); sw/labels.py; tests: 3; 33; 35
+
+<a id="CK-058"></a>
+
+#### CK-058 `RANGE_CHECK_SUPPORTED`: Range outside the supported range
+
+Checks message on the acceptable class range: an end of the acceptable range lies outside the class sizes this workbook was tested for.
+
+- Client label: "outside the supported range ({lo} to {hi})"
+- Client definition: An end of the acceptable range lies outside the class sizes this workbook was tested for.
+- Section H, order 1510.52, tier technical
+- Excel: sw/labels.py constant; text as shown in the workbook
+- Unit: text; dimensions: scalar
+- Formula: fixed text
+- Fed by: none
+- Feeds: [CK-052](#CK-052)
+- Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
+- References: spec 0D PD-1.1 item 2; spec 0E C7; spec 0F item 9 (PP-11); sw/labels.py; tests: 3; 33; 35
+
+<a id="CK-059"></a>
+
+#### CK-059 `RANGE_CHECK_CAP`: Range above the cap
+
+Checks message on the acceptable class range: the acceptable range runs past the class cap.
+
+- Client label: "high end above the class cap"
+- Client definition: The acceptable range runs past the class cap.
+- Section H, order 1510.53, tier technical
+- Excel: sw/labels.py constant; text as shown in the workbook
+- Unit: text; dimensions: scalar
+- Formula: fixed text
+- Fed by: none
+- Feeds: [CK-052](#CK-052)
+- Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
+- References: spec 0D PD-1.1 item 2; spec 0E C7; spec 0F item 9 (PP-11); sw/labels.py; tests: 3; 33; 35
+
+<a id="CK-060"></a>
+
+#### CK-060 `RANGE_CHECK_TARGET`: Target outside the range
+
+Checks message on the acceptable class range: the class target lies outside the acceptable range.
+
+- Client label: "class target outside the range"
+- Client definition: The class target lies outside the acceptable range.
+- Section H, order 1510.54, tier technical
+- Excel: sw/labels.py constant; text as shown in the workbook
+- Unit: text; dimensions: scalar
+- Formula: fixed text
+- Fed by: none
+- Feeds: [CK-052](#CK-052)
+- Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
+- References: spec 0D PD-1.1 item 2; spec 0E C7; spec 0F item 9 (PP-11); sw/labels.py; tests: 3; 33; 35
 
 <a id="layer-internal"></a>
 
@@ -11410,6 +11495,7 @@ The one cell every printed copy of the variation label reads (R51-01): SHOCK_LAB
 | `aba_509_by_cohort.without_gpa` | [IN-078](#IN-078) |
 | `aba_509_by_cohort.without_score` | [IN-077](#IN-077) |
 | `abar` | [INT-006](#INT-006) |
+| `about_title` | [OUT-369](#OUT-369) |
 | `Acceptable class range in order, inside the supported range, within the cap and holding the class target` | [CK-052](#CK-052) |
 | `Active segment named (several segments configured)` | [CK-036](#CK-036) |
 | `active_segment` | [OUT-052](#OUT-052) |
@@ -11479,7 +11565,7 @@ The one cell every printed copy of the variation label reads (R51-01): SHOCK_LAB
 | `breakeven_shift_class` | [OUT-097](#OUT-097) |
 | `breakeven_shift_ntr` | [OUT-098](#OUT-098) |
 | `budget_basis` | [IN-039](#IN-039) |
-| `budget_total` | [IN-038](#IN-038) |
+| `budget_total` | [IN-038](#IN-038), [CK-029](#CK-029) |
 | `build id` | [OUT-155](#OUT-155) |
 | `cached values` | [OUT-166](#OUT-166) |
 | `cap` | [INT-015](#INT-015) |
@@ -11842,11 +11928,16 @@ The one cell every printed copy of the variation label reads (R51-01): SHOCK_LAB
 | `position_groups` | [INT-060](#INT-060) |
 | `PROB_OVER` | [OUT-184](#OUT-184) |
 | `PROB_UNDER` | [OUT-183](#OUT-183) |
+| `probe_cell` | [CK-017](#CK-017) |
 | `python` | [OUT-171](#OUT-171) |
 | `q_selected` | [OUT-001](#OUT-001) |
 | `R` | [INT-054](#INT-054) |
 | `RANGE_CASES` | [OUT-180](#OUT-180) |
 | `RANGE_CASES_NOTE` | [OUT-182](#OUT-182) |
+| `RANGE_CHECK_CAP` | [CK-059](#CK-059) |
+| `RANGE_CHECK_ORDER` | [CK-057](#CK-057) |
+| `RANGE_CHECK_SUPPORTED` | [CK-058](#CK-058) |
+| `RANGE_CHECK_TARGET` | [CK-060](#CK-060) |
 | `RANGE_OUTCOME` | [OUT-179](#OUT-179) |
 | `RANGE_OUTCOME_NOTE` | [OUT-181](#OUT-181) |
 | `rates` | [INT-057](#INT-057) |
@@ -11882,7 +11973,6 @@ The one cell every printed copy of the variation label reads (R51-01): SHOCK_LAB
 | `risk.yield_floor.upper` | [IN-047](#IN-047) |
 | `risk.yield_shift_grid` | [IN-051](#IN-051) |
 | `rm_k` | [INT-053](#INT-053) |
-| `Rounding probe: ROUND({expr}, 0); the argument is one binary step below 2.5. {rest}` | [CK-017](#CK-017) |
 | `S_BASE_NOT_COMPUTED` | [OUT-367](#OUT-367) |
 | `SAVINGS_PER_LOST` | [OUT-226](#OUT-226) |
 | `Scenario` | [LG-001](#LG-001) |
@@ -11940,7 +12030,7 @@ The one cell every printed copy of the variation label reads (R51-01): SHOCK_LAB
 | `shapes_case` | [OUT-333](#OUT-333) |
 | `shapes_inputs` | [OUT-336](#OUT-336) |
 | `shapes_plausible` | [OUT-334](#OUT-334) |
-| `shapes_range_only` | [OUT-335](#OUT-335) |
+| `shapes_target_outside` | [OUT-370](#OUT-370) |
 | `shapes_title` | [OUT-332](#OUT-332) |
 | `share_at_or_above_t` | [OUT-014](#OUT-014) |
 | `shift_pts` | [OUT-095](#OUT-095) |
@@ -11949,7 +12039,6 @@ The one cell every printed copy of the variation label reads (R51-01): SHOCK_LAB
 | `SHOCK_LABEL_ILLUSTRATIVE` | [OUT-294](#OUT-294) |
 | `specialty` | [OUT-036](#OUT-036) |
 | `specialty_usd` | [IN-096](#IN-096) |
-| `Spend against budget_total (Middle case; budget_basis: total aid, or merit only)` | [CK-029](#CK-029) |
 | `SPREAD_QS` | [INT-041](#INT-041) |
 | `status (trim)` | [INT-058](#INT-058) |
 | `STEP_SIZES` | [OUT-154](#OUT-154) |
@@ -11973,14 +12062,13 @@ The one cell every printed copy of the variation label reads (R51-01): SHOCK_LAB
 | `Trim: trim.exempt_cells equals its value at build` | [CK-039](#CK-039) |
 | `trim_order` | [INT-052](#INT-052) |
 | `tuition` | [LG-002](#LG-002) |
-| `Tuition formula reproduces the step {y0} to {y1} (increase rounded to 0.1%, tuition to tuition_rounding_usd)` | [CK-025](#CK-025) |
 | `tuition_base` | [IN-009](#IN-009) |
 | `tuition_by_cohort` | [IN-008](#IN-008) |
 | `tuition_by_year_usd` | [IN-011](#IN-011) |
 | `tuition_echo` | [OUT-273](#OUT-273) |
 | `tuition_increase_by_year` | [IN-010](#IN-010) |
 | `tuition_increase_pct` | [IN-093](#IN-093), [OUT-081](#OUT-081) |
-| `tuition_rounding_usd` | [IN-012](#IN-012) |
+| `tuition_rounding_usd` | [IN-012](#IN-012), [CK-025](#CK-025) |
 | `tuition_whatif` | [OUT-076](#OUT-076) |
 | `tuition_whatif[continuing_ntr]` | [OUT-310](#OUT-310) |
 | `tuition_whatif[discount_entering_y1]` | [OUT-080](#OUT-080) |

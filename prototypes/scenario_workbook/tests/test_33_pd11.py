@@ -291,8 +291,7 @@ def _checks(wb, label):
 
 RANGE_CHECK = ("Acceptable class range in order, inside the supported range, within the cap and holding the class "
                "target")                                                  # [v0.6.7, C7]
-CONT_CHECK = ("Revenue goal: continuing revenue not negative (all_jd; paying count x the scenario's tuition less their "
-              "award total)")
+CONT_CHECK = DD.label("CK-053")                                          # spec 0F item 9 (PP-11)
 
 
 def test_live_range_edit(main_wb, lo_profile):

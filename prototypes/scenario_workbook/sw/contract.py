@@ -68,7 +68,7 @@ SK = [  # (name, prefix, python source)
     ("incentive_cost", "INC", "ledger.incentive"), ("incentive_paid_anyway", "INC", "ledger.incentive"),
     ("incentive_paid_anyway_share", "INC", "ledger.incentive"), ("additional_enrollees", "INC", "ledger.incentive"),
     ("aid_per_additional", "INC", "ledger.incentive"), ("ntr_per_additional", "INC", "ledger.incentive"),
-    ("incentive_valid", "INC", "ledger.incentive"),
+    ("incentive_valid", "INC", "ledger.incentive"),   # text: "valid" or labels.INCENTIVE_NOT_VALID, a sentence (PP-15)
 ]
 SKT = [("margin_t", "SUM", "risk.median"), ("p_median_t", "SUM", "risk.median"),
        ("p_median_t_rho05", "SUM", "risk.median")]

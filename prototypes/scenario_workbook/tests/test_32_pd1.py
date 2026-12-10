@@ -616,14 +616,15 @@ def test_incentive_case_rows_read_their_case(tmp_path):
 
 def test_richmond_shaped_overview_fits_two_pages(rs_wb, lo_profile, tmp_path):
     """[v0.6.6, BR-2] With Richmond's five targets (first median and 25th percentile headline), the Overview of the
-    Richmond-shaped build prints within test 10's limit, counted the same way ([v0.6.7, item 2]: three pages)."""
+    Richmond-shaped build prints within test 10's limit, counted the same way ([v0.6.7, item 2]: three pages;
+    [v0.6.8, N47] About These Figures and the Overview together)."""
     from sw import lo
     from test_10_render import _pdf_pages
     book = str(tmp_path / "rs_render_book.xlsx")
     lo.render_summary_pdf(rs_wb["path"], str(tmp_path / "pdf"), profile=lo_profile, keep_render=book)
     only = openpyxl.load_workbook(book)
     for n in list(only.sheetnames):
-        if n != "Overview":
+        if n not in ("About These Figures", "Overview"):
             del only[n]
     p = str(tmp_path / "overview_only.xlsx")
     only.save(p)

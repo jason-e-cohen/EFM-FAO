@@ -652,6 +652,8 @@ def from_fixture(path, cfg_path=None, config_local=None):
     from .config import merged_raw
     cfg_path = cfg_path or os.path.join(ROOT, "config", "richmond.yaml")
     cfg_raw = merged_raw(cfg_path, config_local)
+    from .config import check_small_cell_policy
+    check_small_cell_policy(cfg_raw)              # [v0.6.8, PP-02] refused before the fixture is read
     fx = load_fixture(path, cfg_raw)
     cfg = reproduce_config(cfg_raw, fx)
     cells = from_long(fx["cells"], cfg)

@@ -48,8 +48,10 @@ def _checks(wb, label):
 
 def test_no_blank_figure_cell_in_a_client_table(py_build):
     """[v0.6.7, item 3] Every printed client table on the Summary: each figure column (a column whose header cell is
-    filled; column A holds the labels) has no empty cell; an intentional blank prints labels.DASH."""
+    filled; column A holds the labels) has no empty cell; an intentional blank prints labels.DASH. [v0.6.8, PP-20]
+    Except the growth-to-date marker column, blank outside the marker's row (a copy formula of the marker cell)."""
     ws = py_build["vals"]["Summary"]
+    fs = py_build["formulas"]["Summary"]
     cov = _covered(ws)
     tables = py_build["info"]["layout"]["client_tables"]
     assert len(tables) >= 12
@@ -65,6 +67,8 @@ def test_no_blank_figure_cell_in_a_client_table(py_build):
                 if (r, c) in cov:
                     continue
                 v = ws.cell(r, c).value
+                if v in (None, "") and re.match(r'^=\$?[A-Z]+\$?\d+&""$', str(fs.cell(r, c).value)):
+                    continue                           # the marker column (PP-20)
                 assert v not in (None, ""), (ws.cell(r, 1).value, ws.cell(head, c).value)
                 n_cells += 1
                 n_dash += v == labels.DASH

@@ -5,7 +5,8 @@
 - On a scenario that differs from its parent only by the incentive: dSpend = sum e_s (a_s - a_p) + sum (e_s - e_p) a_p
   cell by cell; C_any <= C; C_any equals the cell-level sum (cells where the cap binds and cells below
   bonus_min_score included).
-- The validity flag turns "not valid" when any other lever differs.
+- The validity flag (contract name INC_INCENTIVE_VALID) reads "valid", or the sentence "The scenario differs in more
+  than the incentive." when any other lever differs [v0.6.7, N36; spec 0F item 10, PP-15].
 - [v0.6.6, N34] Additional students, paid-anyway dollars and the paid-anyway share under every case.
 """
 import json
@@ -190,6 +191,8 @@ def test_validity_flag(toy, field):
     lp = L.evaluate(cells, cfg, p, base, "middle")
     ls = L.evaluate(cells, cfg, s2, base, "middle")
     assert L.incentive(ls, lp)["incentive_valid"] == labels.INCENTIVE_NOT_VALID
+    assert labels.INCENTIVE_NOT_VALID == "The scenario differs in more than the incentive."      # PP-15
+    assert labels.INCENTIVE_VALID == "valid"
     # targets are not levers: changing them keeps the decomposition valid
     s3 = L.derive(s, "y", cfg, cells, segment_goal=3, discount_target=0.5)
     assert L.incentive(L.evaluate(cells, cfg, s3, base, "middle"), lp)["incentive_valid"] == labels.INCENTIVE_VALID

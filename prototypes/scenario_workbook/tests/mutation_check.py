@@ -7,8 +7,12 @@ survivor except those listed in EQUIVALENT, each with the reason it cannot chang
 Two modes:
   Python (default)  the Python mutants (MUTANTS) against every test, with SW_SKIP_EXCEL set (the workbook tests
                     compare Excel with Python, so any Python mutant would fail them for a trivial reason)
-  Excel (--excel)   the workbook-formula mutants (EXCEL_MUTANTS, sw/workbook.py) against tests 3, 6, 7, 8, 9 and 18,
-                    with LibreOffice recalculating every build [v0.6.2, P2-01]
+  Excel (--excel)   the workbook-formula mutants (EXCEL_MUTANTS, sw/workbook.py and a few in sw/narrative.py and
+                    sw/lo.py) against the tests in EXCEL_TESTS (3, 6, 7, 8, 9, 10, 18, 23, 26, 27, 29, 30, 32, 33, 34
+                    and 35), with LibreOffice recalculating every build [v0.6.2, P2-01]
+
+Run the two modes one after the other, with nothing else heavy running on the machine (no suite, no other mutation
+run, no LibreOffice job): a loaded machine makes suite runs reach the time limit [v0.6.8, PP-14].
 
     cd prototypes/scenario_workbook
     ../../.venv/bin/python tests/mutation_check.py
@@ -51,8 +55,12 @@ Mutant sources:
 --deselect PREFIX (repeatable) leaves tests out of every run, baseline included; not used by default (R3-5: the
 fixture's pass-criterion tests pass since the Nov 18 decisions). Test 6's fixture tests run when YA_FIXTURE_PATH is
 set (absolute path).
-Exit status: 0 when every survivor is in EQUIVALENT, every mutant applied and every run collected the baseline's test
-count; 1 otherwise. Report JSON: output/mutation/report.json (Python) or report_excel.json (Excel) for a full run. A
+Statuses [v0.6.8, PP-14]: caught (a test failed; caught_by names it), survived, equivalent (a survivor listed in
+EQUIVALENT), timeout (the suite run reached --timeout; never counted as caught), not applied, count mismatch. The
+summary lists the timeouts on their own line.
+Exit status: 1 while any mutant of the run is unresolved (survived, timeout, not applied, count mismatch); 0 otherwise.
+A rerun with --only that catches a timeout or survivor by a failing test resolves it; --standing prints the full run
+combined with the later reruns of the same mode and exits 1 while any mutant is still unresolved. Report JSON: output/mutation/report.json (Python) or report_excel.json (Excel) for a full run. A
 rerun of chosen mutants (--only) writes report_rerun_<ids>_<time>.json (report_excel_rerun_... in Excel mode) and never
 touches a full run's report [v0.6.5, P5-6].
 """
@@ -72,7 +80,7 @@ EXCEL_TESTS = ["test_03_excel_equals_python.py", "test_06_reproduce.py", "test_0
                "test_10_render.py",
                "test_09_reconciliation.py", "test_18_v06_blocks.py", "test_23_above_floor.py",
                "test_26_marker_excel.py", "test_27_fix_pass.py", "test_29_charts.py", "test_30_two_part_s.py",
-               "test_32_pd1.py", "test_33_pd11.py", "test_34_polish.py"]
+               "test_32_pd1.py", "test_33_pd11.py", "test_34_polish.py", "test_35_polish_fix.py"]
 DESELECT = []          # node-id prefixes passed to pytest --deselect (set from the command line)
 
 # (id, source, file, old, new, description). `old` must occur exactly once in the file.
@@ -1280,6 +1288,24 @@ def _retarget_polish(lst):
 MUTANTS = _retarget_polish(MUTANTS) + POLISH_MUTANTS
 EXCEL_MUTANTS = _retarget_polish(EXCEL_MUTANTS) + POLISH_EXCEL_MUTANTS
 
+# Polish fix pass [spec 0F]: its mutants, and earlier mutants retargeted where the fix pass rewrote their target text
+# (tests/mutants_polish_fix.py; N180 redesigned there, PP-14 b)
+from mutants_polish_fix import FIX_EXCEL_MUTANTS, FIX_MUTANTS, RETARGETED_FIX  # noqa: E402
+
+
+def _retarget_fix(lst):
+    out = []
+    for m in lst:
+        if m[0] in RETARGETED_FIX:
+            o, n, note = RETARGETED_FIX[m[0]]
+            m = (m[0], m[1], m[2], o, n, f"{m[5]} [retargeted in the polish fix pass: {note}]")
+        out.append(m)
+    return out
+
+
+MUTANTS = _retarget_fix(MUTANTS) + FIX_MUTANTS
+EXCEL_MUTANTS = _retarget_fix(EXCEL_MUTANTS) + FIX_EXCEL_MUTANTS
+
 # Survivors accepted because they cannot change any result on valid input: id -> reason. Empty unless a run shows
 # a survivor that meets that bar.
 EQUIVALENT = {}
@@ -1365,19 +1391,50 @@ def run_one(m, timeout, excel, base_count):
         t0 = time.time()
         code, out, collected = _run_suite(work, excel, timeout, stop_first=True)
         secs = round(time.time() - t0, 1)
-        if collected != base_count:
-            status = "count mismatch"
-        elif code == 0:
-            status = "equivalent" if mid in EQUIVALENT else "survived"
-        else:
-            status = "caught"
+        status = classify(mid, code, collected, base_count)
         return {"id": mid, "source": src, "file": path, "description": desc, "status": status, "seconds": secs,
-                "collected": collected,
-                "caught_by": _first_failure(out) if code not in (0, "timeout") else ("timeout" if code == "timeout"
-                                                                                     else ""),
+                "collected": collected, "caught_by": _first_failure(out) if status == "caught" else "",
                 "reason": EQUIVALENT.get(mid, "")}
     finally:
         shutil.rmtree(work, ignore_errors=True)
+
+
+# [v0.6.8, PP-14] Statuses. A run that reaches the time limit is "timeout", never "caught": no test failed, and a loaded
+# machine can cause it as easily as the mutant. A timeout or a survivor is unresolved until a rerun with --only catches
+# the mutant by a failing test.
+UNRESOLVED = ("survived", "timeout", "not applied", "count mismatch")
+
+
+def classify(mid, code, collected, base_count):
+    """A mutant run's status from the suite's exit code ("timeout" when the run hit the limit), the number of tests it
+    collected and the baseline's count."""
+    if code == "timeout":
+        return "timeout"
+    if collected != base_count:
+        return "count mismatch"
+    if code == 0:
+        return "equivalent" if mid in EQUIVALENT else "survived"
+    return "caught"
+
+
+def exit_status(results):
+    """1 while any mutant in results is unresolved (survived, timeout, not applied, count mismatch); else 0."""
+    return 1 if any(r["status"] in UNRESOLVED for r in results) else 0
+
+
+def combine(full, reruns):
+    """[v0.6.8, PP-14] The standing of each mutant of a full run once the later reruns (--only) are read, in time order:
+    a rerun that catches a mutant by a failing test resolves it; a later rerun's status replaces an earlier one's.
+    full and reruns are report dicts (as written by main); reruns of the other mode are ignored. Returns {id: result}
+    with a "resolved_by" key on every result a rerun replaced."""
+    out = {r["id"]: dict(r) for r in full["results"]}
+    for rr in sorted(reruns, key=lambda d: d.get("finished", "")):
+        if rr.get("mode") != full.get("mode"):
+            continue
+        for r in rr["results"]:
+            if r["id"] in out:
+                out[r["id"]] = dict(r, resolved_by=rr.get("name", "rerun"))
+    return out
 
 
 def baseline(timeout, excel):
@@ -1398,12 +1455,16 @@ def main():
     ap.add_argument("--only", default="", help="comma-separated mutant IDs")
     ap.add_argument("--timeout", type=int, default=900, help="seconds per suite run")
     ap.add_argument("--excel", action="store_true",
-                    help="run the Excel-formula mutants (sw/workbook.py) against tests 3, 6, 8, 9 and 18 in "
-                         "LibreOffice")
+                    help="run the Excel-formula mutants against the workbook tests (EXCEL_TESTS) in LibreOffice")
     ap.add_argument("--deselect", action="append", default=[],
                     help="pytest node-id prefix to leave out of every run, baseline included (repeatable); for "
                          "example the reproduce pass-criterion tests while they report known mismatches")
+    ap.add_argument("--standing", action="store_true",
+                    help="print the full run's results combined with the later --only reruns of the same mode, and "
+                         "exit 1 while any timeout or survivor is unresolved; runs nothing")
     args = ap.parse_args()
+    if args.standing:
+        sys.exit(standing(args.excel))
     DESELECT.extend(args.deselect)
 
     pool = EXCEL_MUTANTS if args.excel else MUTANTS
@@ -1441,11 +1502,15 @@ def main():
         counts[r["status"]] = counts.get(r["status"], 0) + 1
     print(f"\n{len(results)} mutants: " + ", ".join(f"{v} {k}" for k, v in sorted(counts.items()))
           + f" ({wall} s, {args.jobs} jobs)")
+    # [v0.6.8, PP-14] timeouts on their own line: none of them is a catch
+    touts = [r["id"] for r in results if r["status"] == "timeout"]
+    print(f"timeouts (not caught; rerun with --only on an idle machine): {len(touts)}"
+          + (f" ({', '.join(touts)})" if touts else ""))
 
     # Which tests catch the mutants; warn when one test accounts for most catches [v0.6.2, P2-02].
     by_test = {}
     for r in results:
-        if r["status"] == "caught" and r["caught_by"] not in ("", "timeout"):
+        if r["status"] == "caught" and r["caught_by"]:
             by_test[_test_id(r["caught_by"])] = by_test.get(_test_id(r["caught_by"]), 0) + 1
     caught = sum(by_test.values())
     warning = ""
@@ -1461,14 +1526,40 @@ def main():
     os.makedirs(out_dir, exist_ok=True)
     name = report_name(args.excel, args.only)
     with open(os.path.join(out_dir, name), "w") as f:
-        json.dump({"mode": "excel" if args.excel else "python", "rerun_of": args.only or None,
+        json.dump({"mode": "excel" if args.excel else "python", "rerun_of": args.only or None, "name": name,
+                   "finished": time.strftime("%Y-%m-%dT%H:%M:%S"),
                    "baseline": line, "baseline_collected": base_count,
                    "deselected": DESELECT, "fixture": os.environ.get("YA_FIXTURE_PATH") is not None,
-                   "counts": counts, "catches_by_test": by_test, "warning": warning, "wall_seconds": wall,
-                   "jobs": args.jobs, "results": results, "equivalent": EQUIVALENT}, f, indent=1)
+                   "counts": counts, "timeouts": touts, "catches_by_test": by_test, "warning": warning,
+                   "wall_seconds": wall, "jobs": args.jobs, "results": results, "equivalent": EQUIVALENT}, f, indent=1)
     print(f"report: {os.path.relpath(os.path.join(out_dir, name), ROOT)}")
-    bad = [r for r in results if r["status"] in ("survived", "not applied", "count mismatch")]
-    sys.exit(1 if bad else 0)
+    sys.exit(exit_status(results))
+
+
+def standing(excel, out_dir=None):
+    """[v0.6.8, PP-14] --standing: the full run's report combined with every later rerun report of the same mode
+    (combine). Prints the counts and the unresolved mutants; exit status 1 while any is unresolved."""
+    import glob
+    out_dir = out_dir or os.path.join(ROOT, "output", "mutation")
+    base = "report_excel" if excel else "report"
+    with open(os.path.join(out_dir, base + ".json")) as f:
+        full = json.load(f)
+    t_full = full.get("finished", "")
+    reruns = []
+    for p in sorted(glob.glob(os.path.join(out_dir, base + "_rerun_*.json"))):
+        with open(p) as f:
+            d = json.load(f)
+        if d.get("finished", "") >= t_full and t_full:
+            reruns.append(d)
+    res = combine(full, reruns)
+    counts = {}
+    for r in res.values():
+        counts[r["status"]] = counts.get(r["status"], 0) + 1
+    print(f"{'Excel' if excel else 'Python'} mode, full run {t_full or '(no time recorded)'} and {len(reruns)} "
+          f"later rerun(s): " + ", ".join(f"{v} {k}" for k, v in sorted(counts.items())))
+    open_ = sorted(i for i, r in res.items() if r["status"] in UNRESOLVED)
+    print("unresolved: " + (", ".join(f"{i} ({res[i]['status']})" for i in open_) if open_ else "none"))
+    return 1 if open_ else 0
 
 
 def report_name(excel, only, now=None):

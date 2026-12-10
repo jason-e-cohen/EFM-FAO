@@ -269,7 +269,9 @@ def test_client_text_equals_the_dictionary(rows, builds):
     # CP-6: a reproduce build (validation only) keeps the plain labels but carries no Overview or charts
     assert {"Overview", "Charts"} <= set(wb.sheetnames)
     assert not {"Overview", "Charts"} & set(builds["repro"].sheetnames)
-    assert wb.sheetnames.index("Overview") == wb.sheetnames.index("README") + 1
+    # [v0.6.8, N47] About These Figures between README and the Overview
+    assert wb.sheetnames.index("About These Figures") == wb.sheetnames.index("README") + 1
+    assert wb.sheetnames.index("Overview") == wb.sheetnames.index("README") + 2
     tokens = B.key_tokens(rows)
     printed = summary_labels(wb)
     # (the reproduce build's Summary labels are checked against the dictionary in test_summary_labels)
@@ -323,6 +325,8 @@ def test_client_text_equals_the_dictionary(rows, builds):
     ovv = builds["live_vals"]["Overview"]                       # R51-01: the note is a formula; its cached text
     plain += [ovv.cell(r, c).value for r in range(1, ovv.max_row + 1) for c in (1, 2)
               if isinstance(ovv.cell(r, c).value, str)]
+    abv = builds["live_vals"]["About These Figures"]           # [v0.6.8, N47] About's paragraphs are formulas too
+    plain += [abv.cell(r, 1).value for r in range(1, abv.max_row + 1) if isinstance(abv.cell(r, 1).value, str)]
     plain += [m["title"] for m in builds["live_info"]["layout"]["chart_meta"]]
     bad = [(t, B.code_hits(t), B.rid_hits(t), B.key_hits(t, tokens)) for t in plain
            if B.code_hits(t) or B.rid_hits(t) or B.key_hits(t, tokens)]
@@ -342,6 +346,8 @@ def test_checks_rows(rows, builds):
     stale = []
     for r in cks:
         if any(template_re(r["client_label"]).match(t) for t in labs):
+            continue
+        if f'DD.label("{r["id"]}"' in src:              # [v0.6.8, PP-11] a row the code writes by its dictionary ID
             continue
         frag = re.split(r"\{|\.\.\.", r["client_label"])[0][:40]
         if frag not in src:

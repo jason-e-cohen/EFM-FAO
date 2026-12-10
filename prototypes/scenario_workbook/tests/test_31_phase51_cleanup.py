@@ -61,9 +61,10 @@ def test_inputs_labels_and_notes_are_plain(built):
 # 2 ---------------------------------------------------------------------------------------------------------------
 
 def test_overview_and_notes_state_the_conventions(built):
-    """[v0.6.7, item 2] The Overview's Key terms state the conventions (middle case, the less and more responsive
-    cases in words, likely range, chance, mean, the dash); the Notes on method keep Mean and Projected."""
-    ov = built["vals"]["Overview"]
+    """[v0.6.7, item 2] Key terms state the conventions (middle case, the less and more responsive cases in words,
+    likely range, chance, mean); the Notes on method keep Mean and Projected. [v0.6.8, N47, PP-10] Key terms are on
+    About These Figures without a dash bullet; the dash legend is the Overview's line above its table."""
+    ov = built["vals"]["About These Figures"]
     col_a = [str(ov.cell(r, 1).value or "") for r in range(1, ov.max_row + 1)]
     k0 = col_a.index(DD.lab("key_terms_title"))
     terms = []
@@ -73,7 +74,8 @@ def test_overview_and_notes_state_the_conventions(built):
         terms.append(v[2:])
     for key in ("key_term_middle", "key_term_range", "key_term_chance", "key_term_mean"):
         assert DD.lab(key) in terms, key
-    assert labels.DASH_LEGEND in terms
+    assert labels.DASH_LEGEND not in terms
+    assert built["vals"]["Overview"].cell(3, 1).value == labels.DASH_LEGEND
     assert any(t.startswith(DD.lab("key_term_cases", less="\x00", more="\x00").split("\x00")[0]) for t in terms)
     assert not any("(middle case)" in v.lower() for v in col_a)
     ws = built["wb"]["Summary"]
