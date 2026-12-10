@@ -134,9 +134,9 @@ def outcome_parts(n_score_thresholds, hold=False, floor_held=False):
              ("class_hi90", "d1"), "). "]
     for i in range(n_score_thresholds):
         parts += ["Median ", ("score_measure", "raw"), " ", (f"t{i}", "g"), " or higher"]
-        parts += [f": {labels.HOLD_POSITION}. "] if hold else [": cushion ", (f"margin{i}", "d1"), ", chance ",
+        parts += [f": {labels.HOLD_POSITION}. "] if hold else [": net margin ", (f"margin{i}", "d1"), ", chance ",
                                                               (f"p{i}", "prob"), ". "]
-    parts += ["Median GPA ", ("gpa_t", "g"), " or higher", ": cushion ", ("gpa_margin", "d1"), ", chance ",
+    parts += ["Median GPA ", ("gpa_t", "g"), " or higher", ": net margin ", ("gpa_margin", "d1"), ", chance ",
               ("gpa_p", "prob"), ". "]
     parts += (["Students below ", ("floor", "g"), f": {labels.HOLD_POSITION}. "] if floor_held else
               [("below_floor", "d1"), " students below ", ("floor", "g"), ". "])
@@ -197,24 +197,6 @@ def template_formula(template, refs):
     return "&".join(out)
 
 
-def labels_formula_parts(r):
-    """Excel expression (no leading '=') for labels_text. r: references (see workbook)."""
-    def blank0(x):
-        return f'IF({x}="",0,{x})'
-    assume = "+".join(f"({blank0(r[k])}<>0)" for k in ("shift", "shift_in", "shift_out", "shift_segment", "lift"))
-    # R51-01 [v0.6.6]: r["shock"] reads the Summary label cell with its closing period; the list ends with it, or with
-    # a period when the label does not show
-    shock = f'IF({r["shock_on"]},"; "&{r["shock"]},".")'
-    seg = (f'IF({r["segment_name"]}="","",IF({r["segment_cells"]}=0,"",'
-           f'IF({r["share_source"]}="assumed","; "&{xs(labels.SEGMENT_SHARE_LABEL)},'
-           f'IF({r["share_source"]}="client_counts","; "&{xs(labels.SEGMENT_ALLOCATED_LABEL)},""))))')
-    notice_text = template_formula(labels.CLASS_TARGET_NOTICE,
-                                   {"target": r["target"], "lo": r["sup_lo"], "hi": r["sup_hi"]})
-    notice = f'IF(({r["target"]}<{r["sup_lo"]})+({r["target"]}>{r["sup_hi"]})>0,"; "&{notice_text},"")'
-    return (f'" Labels: "&{xs(labels.RESPONSE_LABEL)}&IF(({assume})>0,"; "&{xs(labels.ASSUMPTION_LABEL)},"")'
-            f'&{seg}&{notice}&{shock}')
-
-
 # ---------------------------------------------------------------------------------------------------------------
 # Python values for one scenario (Middle case)
 
@@ -259,8 +241,9 @@ def outcome(run, vals, s):
     from . import contract as K
     parts = outcome_parts(len(run.cfg["score"]["median_thresholds"]), bool(run.cfg.get("hold_position_rows")),
                           K.is_held(run.cfg, "enrolled_below_floor"))
-    return text(parts, values(run, vals, s), ctx) + labels_text(run, s)
+    # [v0.6.7, item 1] no label list: the page's label line carries the labels once
+    return text(parts, values(run, vals, s), ctx)
 
 
 __all__ = ["changes", "outcome", "values", "changes_parts", "outcome_parts", "label_list", "labels_text",
-           "labels_formula_parts", "formula", "text", "xs", "risk"]
+           "formula", "text", "xs", "risk"]

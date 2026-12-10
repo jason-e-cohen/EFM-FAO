@@ -6,7 +6,7 @@ Item 1  Excel's text limit: no quoted text piece in any formula is longer than 2
         edge, edge-below, hold and reproduce builds (LibreOffice fixtures) and the Richmond-shaped build. Each
         formula also stays within Excel's 8,192 characters.
 Item 2  C2: a scenario's own acceptable class range (`class_range: [lo, hi]`, inherited; Baseline takes class.range):
-        loader rules, the Python readers, the label placeholders, the Levers cells, a live edit in LibreOffice (the
+        loader rules, the Python readers, the label placeholders, the What-If cells, a live edit in LibreOffice (the
         chances follow; the Checks row flags lo > hi, a range outside supported_range and a target outside the
         range; the Trim sheet does not move).
 Item 4  PD1-02: the in-repository refusals compare paths case-insensitively and after resolving links.
@@ -247,11 +247,9 @@ def _label(path, layout, rid):
 
 
 def test_range_labels(tmp_path):
-    """Every scenario on one range: the label prints it (as before C2). Ranges that differ: 'set per scenario'."""
+    """[v0.6.7, PD11-01] The range labels shared by all scenarios carry no numbers, whether the scenarios share one
+    range or not; each scenario's range prints in section A's range rows."""
     p1, i1 = build.build(SYN, "synthetic", SCEN, str(tmp_path / "own"))
-    lab = _label(p1, i1["layout"], "OUT-012")
-    assert lab.endswith(f"({labels.RANGE_PER_SCENARIO})"), lab
-    assert _label(p1, i1["layout"], DD.rid("p_class_below_range")).endswith(f"({labels.RANGE_PER_SCENARIO})")
     sp = _specs()
     for x in sp:
         x.pop("class_range", None)
@@ -259,15 +257,16 @@ def test_range_labels(tmp_path):
     sp_path.write_text("# scenarios_synthetic.yaml without class_range (test 33). Synthetic.\n"
                        + yaml.safe_dump({"scenarios": sp}, sort_keys=False))
     p2, i2 = build.build(SYN, "synthetic", str(sp_path), str(tmp_path / "same"))
-    lo, hi = i2["run"].cfg["class"]["range"]
-    assert _label(p2, i2["layout"], "OUT-012").endswith(f"({lo:g} to {hi:g})")
-    assert _label(p2, i2["layout"], DD.rid("p_class_below_range")).endswith(f"({lo:g})")
+    for p_, i_ in ((p1, i1), (p2, i2)):
+        assert _label(p_, i_["layout"], "OUT-012") == DD.label("OUT-012")
+        assert _label(p_, i_["layout"], DD.rid("p_class_below_range")) == DD.lab("p_class_below_range")
+    assert not any(ch.isdigit() for ch in DD.label("OUT-012") + DD.lab("p_class_below_range"))
     # each scenario's range is echoed in section A, read from Levers
     ws = openpyxl.load_workbook(p1)["Summary"]
     names = [s.name for s in i1["run"].scenarios]
     r_lo, r_hi = i1["layout"]["srow"][("IN-144", 0)], i1["layout"]["srow"][("IN-145", 0)]
     j = names.index(OWN)
-    assert ws.cell(r_lo + 1, 3 + j).value.startswith("=") and "Levers" in ws.cell(r_lo + 1, 3 + j).value
+    assert ws.cell(r_lo + 1, 3 + j).value.startswith("=") and "'What-If'!" in ws.cell(r_lo + 1, 3 + j).value
     wv = openpyxl.load_workbook(p1, data_only=True)["Summary"]
     assert (wv.cell(r_lo + 1, 3 + j).value, wv.cell(r_hi + 1, 3 + j).value) == (112, 128)
 
@@ -276,7 +275,7 @@ def test_levers_cells(main_wb):
     """Baseline's range cells read Inputs; a scenario that sets its own range holds inputs; children inherit by
     formula."""
     lay, run = main_wb["info"]["layout"], main_wb["info"]["run"]
-    ws = main_wb["formulas"]["Levers"]
+    ws = main_wb["formulas"]["What-If"]
     vf, vb = lay["vfield_row"], lay["vblock"]
     for f, src in (("class_range_lo", "in_class_range_lo"), ("class_range_hi", "in_class_range_hi")):
         assert ws.cell(vf[f] + 1, vb["Baseline"] + 1).value == "=" + src
@@ -290,23 +289,27 @@ def _checks(wb, label):
     return {r[1].value: r[2].value for r in ws.iter_rows() if r[0].value == label}
 
 
-RANGE_CHECK = "Acceptable class range in order, inside the supported range and holding the class target"
+RANGE_CHECK = ("Acceptable class range in order, inside the supported range, within the cap and holding the class "
+               "target")                                                  # [v0.6.7, C7]
 CONT_CHECK = ("Revenue goal: continuing revenue not negative (all_jd; paying count x the scenario's tuition less their "
               "award total)")
 
 
 def test_live_range_edit(main_wb, lo_profile):
-    """Edit Levers ranges in a copy and recalculate: the chances within and below the range follow each scenario's
-    cells (a child follows its parent's), the Checks row flags each fault, and the Trim sheet does not move."""
+    """[v0.6.7, item 10] Edit What-If ranges in a copy and recalculate: a valid edit to one scenario's range moves its
+    section A range rows and its chances within and below the range (the labels stay without numbers); a range the
+    Checks row flags (order, supported range, target; a child follows its parent) prints "--" for both printed chances
+    (PD11-02) while the contract ranges keep the figures; the Trim sheet does not move."""
     from sw import lo
     info, run = main_wb["info"], main_wb["info"]["run"]
     lay = info["layout"]
     vf, vb = lay["vfield_row"], lay["vblock"]
-    edits = {OWN: (125, 115), "Out-of-state incentive": (135, 150), "Segment incentive": (120, 130)}
+    edits = {OWN: (114, 126), "Out-of-state incentive": (135, 150), "Segment incentive": (130, 120),
+             "Baseline": (120, 130)}
     wb = openpyxl.load_workbook(main_wb["path"])
     for s, (a, b) in edits.items():
-        wb["Levers"].cell(vf["class_range_lo"] + 1, vb[s] + 1).value = a
-        wb["Levers"].cell(vf["class_range_hi"] + 1, vb[s] + 1).value = b
+        wb["What-If"].cell(vf["class_range_lo"] + 1, vb[s] + 1).value = a
+        wb["What-If"].cell(vf["class_range_hi"] + 1, vb[s] + 1).value = b
     out = os.path.join(PHASE2, "range_edit")
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(out)
@@ -316,27 +319,52 @@ def test_live_range_edit(main_wb, lo_profile):
                                  data_only=True)
     rng_ = dict(edits)
     rng_["Larger pool, softer yield"] = edits["Out-of-state incentive"]          # inherits by formula
+    flagged = {"Out-of-state incentive", "Larger pool, softer yield", "Segment incentive", "Baseline"}
     s_ = risk.total_s(run.cfg, run.cells)
     names = [s.name for s in run.scenarios]
     inb, below = read_range(got, "SUM_P_CLASS_IN_BAND"), read_range(got, "SUM_P_CLASS_BELOW_RANGE")
+    ws = got["Summary"]
+    srow = lay["srow"]
+    assert ws.cell(srow[("OUT-012", 0)] + 1, 1).value == DD.label("OUT-012")
+    n_ok = 0
     for j, nm in enumerate(names):
-        lo_, hi_ = rng_.get(nm, tuple(run.cfg["class"]["range"]))
+        lo_, hi_ = rng_[nm]
+        assert (ws.cell(srow[("IN-144", 0)] + 1, 3 + j).value, ws.cell(srow[("IN-145", 0)] + 1, 3 + j).value) == \
+            (lo_, hi_), nm
+        # the contract ranges keep the figures at each scenario's (edited) range
         for i, k in enumerate(CASES):
             lc = run.lcs[nm][k]
             want = risk.cf_class(lc.admits, lc.yld, s_, lc.scenario.class_cap, lo_, hi_)
             assert close(inb[i][j], want["p_class_in_band"]), (nm, k)
             assert close(below[i][j], want["p_class_below_range"]), (nm, k)
+        # the printed rows (section A, middle case): the figure, or "--" where Checks flags the range (PD11-02)
+        lc = run.lcs[nm]["middle"]
+        want = risk.cf_class(lc.admits, lc.yld, s_, lc.scenario.class_cap, lo_, hi_)
+        for rid, key in (("OUT-012", "p_class_in_band"), (DD.rid("p_class_below_range"), "p_class_below_range")):
+            v = ws.cell(srow[(rid, 0)] + 1, 3 + j).value
+            if nm in flagged:
+                assert v == labels.DASH, (nm, rid)
+            else:
+                assert close(v, want[key]), (nm, rid)
+                n_ok += 1
+    assert n_ok == 2
     ck = _checks(got, RANGE_CHECK)
     slo, shi = run.cfg["class"]["supported_range"]
-    assert ck["Baseline"] == "OK"
-    assert ck[OWN] == config.RANGE_CHECK_ORDER
+    assert ck[OWN] == "OK" and ck["Baseline"] == config.RANGE_CHECK_TARGET
     assert ck["Out-of-state incentive"] == ck["Larger pool, softer yield"] == \
         config.RANGE_CHECK_SUPPORTED.format(lo=f"{slo:g}", hi=f"{shi:g}")
-    assert ck["Segment incentive"] == config.RANGE_CHECK_TARGET
+    assert ck["Segment incentive"] == config.RANGE_CHECK_ORDER
     built = openpyxl.load_workbook(main_wb["recalc_path"], data_only=True)
     assert set(_checks(built, RANGE_CHECK).values()) == {"OK"}
     for r0, r1 in zip(built["Trim"].iter_rows(values_only=True), got["Trim"].iter_rows(values_only=True)):
         assert all(close(a, b) for a, b in zip(r0, r1))
+
+
+def test_range_check_cap(main_wb):
+    """[v0.6.7, C7] The Checks formula carries the cap condition (Python: tests/test_34_polish.py)."""
+    ws = main_wb["formulas"]["Checks"]
+    fx = [r[2].value for r in ws.iter_rows() if r[0].value == RANGE_CHECK]
+    assert fx and all(isinstance(f, str) and config.RANGE_CHECK_CAP in f for f in fx)
 
 
 # ---- item 4: PD1-02 ------------------------------------------------------------------------------------------------

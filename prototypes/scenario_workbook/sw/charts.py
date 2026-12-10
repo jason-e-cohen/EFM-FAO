@@ -22,6 +22,8 @@ class _Chart:
     def __getattr__(self, name):
         if name.startswith("set_"):
             return lambda d: self.spec["calls"].append([name, d])
+        if name.startswith("show_"):                  # [v0.6.7, N45] show_na_as_empty_cell and the like: no argument
+            return lambda: self.spec["calls"].append([name, None])
         raise AttributeError(name)
 
 
@@ -43,7 +45,10 @@ def _make(wb, spec):
     for s in spec["series"]:
         ch.add_series(s)
     for name, d in spec["calls"]:
-        getattr(ch, name)(d)
+        if d is None:
+            getattr(ch, name)()
+        else:
+            getattr(ch, name)(d)
     if spec.get("combine"):
         ch.combine(_make(wb, spec["combine"]))
     return ch

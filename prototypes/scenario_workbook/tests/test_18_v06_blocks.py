@@ -54,7 +54,7 @@ def test_segment_block(main_wb):
                        (DD.label("OUT-057"), "segment_merit"), (DD.label("OUT-060"), "segment_goal")]:
         got = _summary_row(wb, label, n)
         for j, s in enumerate(S):
-            assert close(got[j], "" if mid[s.name][key] is None else mid[s.name][key]), (label, s.name)
+            assert close(got[j], labels.DASH if mid[s.name][key] is None else mid[s.name][key]), (label, s.name)
     exact = _summary_row(wb, DD.label("OUT-062"), n)
     for j, s in enumerate(S):
         if s.segment_goal is not None:
@@ -90,7 +90,10 @@ def test_incentive_block(main_wb):
         got = _summary_row(wb, label, n)
         for j, s in enumerate(S):
             p = run.parents[s.name]
-            want = "" if p is None else L.incentive(run.lcs[s.name]["middle"], run.lcs[p.name]["middle"])[key]
+            inc = None if p is None else L.incentive(run.lcs[s.name]["middle"], run.lcs[p.name]["middle"])
+            # [v0.6.7, item 4 E] no incentive, or not a valid comparison: "--"
+            dash = inc is None or inc["incentive_valid"] != labels.INCENTIVE_VALID or not (s.bonus_usd or 0) > 0
+            want = labels.DASH if dash else inc[key]
             assert close(got[j], want), (label, s.name)
 
 
@@ -180,9 +183,16 @@ def test_narratives(main_wb):
         assert found[(s.name, "Changes from parent")] == narrative.changes(run, vals, s)
         out = found[(s.name, "Projected outcome")]
         assert out == narrative.outcome(run, vals, s)
-        assert labels.RESPONSE_LABEL in out
-        if s.yield_shift_pts or s.yield_shift_pts_out or s.segment_pool_lift_pct:
-            assert labels.ASSUMPTION_LABEL in out
+        # [v0.6.7, item 1] the labels print once, in the section's label line, not in each narrative
+        assert labels.RESPONSE_LABEL not in out and labels.ASSUMPTION_LABEL not in out
+    first = min(r for r in range(1, ws.max_row + 1) if ws.cell(r, 2).value == "Changes from parent")
+    line = next(str(ws.cell(r, 1).value) for r in range(first - 1, 0, -1)
+                if str(ws.cell(r, 1).value or "").startswith(labels.RESPONSE_LABEL))
+    assert line.count(labels.RESPONSE_LABEL) == 1
+    assume = any(getattr(s, k) not in (None, 0, 0.0) for s in run.scenarios
+                 for k in ("yield_shift_pts", "yield_shift_pts_in", "yield_shift_pts_out", "yield_shift_pts_segment",
+                           "segment_pool_lift_pct"))
+    assert assume and labels.ASSUMPTION_LABEL in line
 
 
 def test_full_tuition_conflict_listed(main_wb):
@@ -214,7 +224,7 @@ def test_full_tuition_conflict_listed(main_wb):
 
 def _levers_row(bundle, r):
     lay = bundle["info"]["layout"]
-    ws = bundle["values"]["Levers"]
+    ws = bundle["values"]["What-If"]
     return {s.name: ws.cell(r + 1, lay["vblock"][s.name] + 1).value for s in bundle["info"]["run"].scenarios}
 
 
@@ -223,7 +233,7 @@ def test_ignored_award_entries_counted_separately(main_wb):
     note column beside the cell and reported in the narrative."""
     run, wb, info = main_wb["info"]["run"], main_wb["values"], main_wb["info"]
     lay = info["layout"]
-    ws = wb["Levers"]
+    ws = wb["What-If"]
     labels_col = {ws.cell(r, 1).value: r for r in range(1, lay["r0v"] + 1)}
     changed = _levers_row(main_wb, labels_col[DD.label("OUT-132")] - 1)
     ignored = _levers_row(main_wb, labels_col[DD.label("OUT-135")] - 1)
@@ -274,7 +284,7 @@ def test_number_formats(main_wb):
             if h.cell(4, c).value in ("Applications", "Award $", "Admit rate", "Yield")}
     assert fmts == {"Applications": "#,##0", "Award $": "$#,##0", "Admit rate": "0.0000", "Yield": "0.0000"}
     assert h.cell(7, 4).number_format == "0" and h.cell(7, 5).number_format == "0"     # score_lo, scored
-    lv = wb["Levers"]
+    lv = wb["What-If"]
     c0 = lay["vblock"]["Baseline"] + 1
     r = lay["r0v"] + 1
     assert (lv.cell(r, c0).number_format, lv.cell(r, c0 + 1).number_format, lv.cell(r, c0 + 2).number_format) \
@@ -306,7 +316,7 @@ def test_checks_flag_rebuild_stale_and_scope_error(main_wb, lo_profile):
     """P2-06, P2-07 on an edited copy of the main workbook: change the first median threshold and protect_segment on
     Inputs, the segment goal of 'Segment incentive', and give 'Out-of-state incentive' scope 'segment' with a segment
     no cell carries. After recalculation Checks shows 'rebuild needed', the stale exact probability and the scope
-    error; Ledger shows the default segment where Levers is blank."""
+    error; Ledger shows the default segment where the What-If sheet is blank."""
     import openpyxl
     from sw import lo
     run, lay = main_wb["info"]["run"], main_wb["info"]["layout"]
@@ -317,7 +327,7 @@ def test_checks_flag_rebuild_stale_and_scope_error(main_wb, lo_profile):
         return wb[sheet][coord.replace("$", "").split(":")[0]]
     first("in_median_thresholds").value = 165
     first("in_protect_segment").value = "none"
-    lv = wb["Levers"]
+    lv = wb["What-If"]
     vr = lay["vfield_row"]
     lv.cell(vr["segment_goal"] + 1, lay["vblock"]["Segment incentive"] + 1).value = 30
     lv.cell(vr["bonus_scope"] + 1, lay["vblock"]["Out-of-state incentive"] + 1).value = "segment"

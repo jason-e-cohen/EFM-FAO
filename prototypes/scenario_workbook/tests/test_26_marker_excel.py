@@ -43,7 +43,10 @@ def test_only_the_marker_cells_change(main_wb, lo_profile):
             changed.add((sheet, r, c))
     chart = set(info["layout"]["chart_marker_cells"])            # Phase 5: the growth line on the applications chart
     assert len(chart) == 2
-    assert changed and changed <= marker | chart, sorted(changed - marker - chart)[:5]
+    # [v0.6.7, item 4 F] the printed display copy of the pool strip shows the same growth row and marker column
+    display = set(info["layout"]["display_marker_cells"])
+    assert len(display) == len(marker)
+    assert changed and changed <= marker | chart | display, sorted(changed - marker - chart - display)[:5]
     for sh_, r_, c_ in chart:
         assert base[sh_].cell(r_ + 1, c_ + 1).value == 1.1 and edit[sh_].cell(r_ + 1, c_ + 1).value == 1.3
     text = labels.POOL_YTD_MARKER.format(as_of="2026-11-15")

@@ -61,12 +61,21 @@ def test_inputs_labels_and_notes_are_plain(built):
 # 2 ---------------------------------------------------------------------------------------------------------------
 
 def test_overview_and_notes_state_the_conventions(built):
+    """[v0.6.7, item 2] The Overview's Key terms state the conventions (middle case, the less and more responsive
+    cases in words, likely range, chance, mean, the dash); the Notes on method keep Mean and Projected."""
     ov = built["vals"]["Overview"]
-    note = ov.cell(2, 1).value
-    lines = note.split("\n")
-    for key in ("overview_case_line", "convention_mean", "convention_projected"):
-        assert DD.lab(key) in lines, key
-    assert "Middle case" in DD.lab("overview_case_line") and "Low and High" in DD.lab("overview_case_line")
+    col_a = [str(ov.cell(r, 1).value or "") for r in range(1, ov.max_row + 1)]
+    k0 = col_a.index(DD.lab("key_terms_title"))
+    terms = []
+    for v in col_a[k0 + 1:]:
+        if not v.startswith("- "):
+            break
+        terms.append(v[2:])
+    for key in ("key_term_middle", "key_term_range", "key_term_chance", "key_term_mean"):
+        assert DD.lab(key) in terms, key
+    assert labels.DASH_LEGEND in terms
+    assert any(t.startswith(DD.lab("key_term_cases", less="\x00", more="\x00").split("\x00")[0]) for t in terms)
+    assert not any("(middle case)" in v.lower() for v in col_a)
     ws = built["wb"]["Summary"]
     labs = {ws.cell(r, 1).value: ws.cell(r, 2).value for r in range(1, ws.max_row + 1)}
     assert labs.get("Mean") == DD.lab("convention_mean")
@@ -119,9 +128,10 @@ def test_narrative_multiplier_one():
 
 def test_chart_notes_and_sizes(built):
     meta = {m["title"]: m for m in built["info"]["layout"]["chart_meta"]}
-    chances = meta[DD.lab("chart_chances")]
-    assert DD.lab("chart_clamp_note") in chances["note"]
-    assert labels.LEGEND_PROB.format(under=labels.PROB_UNDER, over=labels.PROB_OVER)[1:] in chances["note"]
+    # [v0.6.7, item 5] the chart notes are one or two sentences; the probability display rule is in Notes on method
+    ws = built["wb"]["Summary"]
+    labs = {ws.cell(r, 1).value: ws.cell(r, 2).value for r in range(1, ws.max_row + 1)}
+    assert labs.get("Probability display") == labels.LEGEND_PROB.format(under=labels.PROB_UNDER, over=labels.PROB_OVER)
     from sw import charts as CH
     spec = CH.load(built["path"])
     by_title = {}

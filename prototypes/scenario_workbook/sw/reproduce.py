@@ -639,6 +639,7 @@ def build_synthetic(out_root, seed=101, sentinel=False, name=None):
     """Build the synthetic reproduce workbook (no fixture). Returns (path, info)."""
     cfg_live, cfg, cells, scen, loaded = synthetic_inputs(seed)
     return build_workbook(cfg, cells, scen, loaded, out_root, {"data_source": f"synthetic (seed {seed})",
+                                                               "data_kind": "synthetic", "data_seed": seed,
                                                                "config_path": "config/synthetic.yaml",
                                                                "scenarios_path": "config/scenarios_synthetic.yaml",
                                                                "reproduce_source": "synthetic loaded values"},
@@ -927,7 +928,7 @@ def run_fixture(path, out_root, cfg_path=None, sentinel=False, pdf=False, profil
     """Load, build and compare. Returns a dict: path, info, rows, report."""
     from .build import display_path
     cfg, cells, scenarios, loaded, fx = from_fixture(path, cfg_path, config_local)
-    meta = {"data_source": f"{os.path.basename(path)} (validation fixture, read at run time)",
+    meta = {"data_source": f"{os.path.basename(path)} (validation fixture, read at run time)", "data_kind": "client",
             "config_path": display_path(cfg_path or os.path.join(ROOT, "config", "richmond.yaml")),
             "scenarios_path": "loaded from the fixture",
             "reproduce_source": "fixture read from " + ENV}

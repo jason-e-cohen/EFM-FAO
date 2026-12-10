@@ -175,7 +175,7 @@ def test_no_award_characterization(books):
                     for f in rule.formula or []:
                         assert not GUARDRAIL.search(f)
                     if k in ("changed", "ignored"):
-                        assert ws.title == "Levers", (ws.title, k)
+                        assert ws.title == "What-If", (ws.title, k)
             for row in ws.iter_rows():
                 for c in row:
                     if isinstance(c.value, str):
@@ -237,6 +237,13 @@ def test_labels_where_section_4_requires(books):
         assert len(secs) >= 10
         for sec in secs:
             txt = " | ".join(sec["text"])
+            # [v0.6.7, item 1] each printed section has one label line under its title; section A shares the Summary
+            # header's line (row 3), printed on the same page
+            if sec["title"].startswith("A. "):
+                txt = head + " | " + txt
+            line = next((t for t in sec["text"] if t.startswith(labels.RESPONSE_LABEL)), None) \
+                if not sec["title"].startswith("A. ") else head
+            assert line is not None and line.count(labels.RESPONSE_LABEL) == 1, (bk["name"], sec["title"])
             if sec["title"] in (DD.lab("notes_title"), DD.lab("definitions_title")):
                 continue
             if not sec["nums"] and not sec["title"] == DD.lab("narratives_title"):
@@ -272,7 +279,8 @@ def test_labels_where_section_4_requires(books):
                 for c in row:
                     if c.number_format == "0%" and isinstance(c.value, str) and c.value.startswith("="):
                         assert (c.row, c.column) in cov, (bk["name"], wsb.title, c.coordinate)
-        # ASSUMPTION_LABEL in the projected outcome of exactly the scenarios with a shift or lift
+        # [v0.6.7, item 1] the narratives carry no labels; the label line above them carries ASSUMPTION_LABEL while any
+        # scenario sets a shift or lift
         outcome = {}
         cur = None
         for r in range(1, ws.max_row + 1):
@@ -283,11 +291,12 @@ def test_labels_where_section_4_requires(books):
         assert set(outcome) == {s.name for s in run.scenarios}
         flagged = 0
         for s in run.scenarios:
-            want = labels.ASSUMPTION_LABEL in L.scenario_labels(s, cfg, run.cells)
-            flagged += want
-            assert (labels.ASSUMPTION_LABEL in outcome[s.name]) == want, (bk["name"], s.name)
-            assert labels.RESPONSE_LABEL in outcome[s.name]
-            assert (shock.rstrip(".") in outcome[s.name]) == illustrative
+            flagged += labels.ASSUMPTION_LABEL in L.scenario_labels(s, cfg, run.cells)
+            assert labels.ASSUMPTION_LABEL not in outcome[s.name] and labels.RESPONSE_LABEL not in outcome[s.name]
+        nsec = next(x for x in secs if x["title"] == DD.lab("narratives_title"))
+        nline = next(t for t in nsec["text"] if t.startswith(labels.RESPONSE_LABEL))
+        assert (labels.ASSUMPTION_LABEL in nline) == (flagged > 0), bk["name"]
+        assert (shock.rstrip(".") in nline) == illustrative
         if bk["name"] == "edge":
             assert 0 < flagged < len(run.scenarios)
     # README: every label and both range kinds
@@ -319,19 +328,26 @@ def test_chart_titles_and_notes(main_wb, hold_wb, which):
     want = {DD.lab(k): k for k in ("chart_class", "chart_ntr", "chart_chances", "chart_pool", "chart_pool_cap",
                                    "chart_class_size", "chart_tuition", "chart_yield", "chart_merit")}
     assert sorted(m["title"] for m in meta) == sorted(want)
+    # [v0.6.7, item 1 and 5] the labels print once, in the label line at the top of each chart page; a note is one or
+    # two sentences from the dictionary and carries no label
+    vals = b["values"]["Charts"]
+    lines = [str(vals.cell(r + 1, 1).value or "") for r in b["info"]["layout"]["chart_label_rows"]]
+    assert len(lines) == 3, lines
+    for t in lines:
+        assert t.count(labels.RESPONSE_LABEL) == 1, t
+        assert not GUARDRAIL.search(t), t
     for m in meta:
-        k, note = want[m["title"]], m["note"]
-        assert labels.RESPONSE_LABEL in note, k
+        k, note, line = want[m["title"]], m["note"], lines[m["page"]]
+        assert labels.RESPONSE_LABEL not in note, k
+        assert 1 <= len([x for x in re.split(r"(?<=[.?!])\s+", note.strip()) if x]) <= 2 + (
+            k == "chart_chances" and bool(cfg.get("hold_position_rows"))), (k, note)
         if k in ("chart_class", "chart_ntr", "chart_chances", "chart_pool", "chart_pool_cap") and illustrative:
-            assert shock in note, k
+            assert shock.rstrip(".") in line, k
         if k == "chart_yield":
-            assert labels.ASSUMPTION_LABEL in note
+            assert labels.ASSUMPTION_LABEL in line
         if k == "chart_chances" and cfg["segments"] and cfg["segments"][0]["share_source"] == "assumed":
-            assert labels.SEGMENT_SHARE_LABEL in note
+            assert labels.SEGMENT_SHARE_LABEL in line
         if k == "chart_chances":
             assert (labels.HOLD_POSITION in note) == bool(cfg.get("hold_position_rows"))
         assert not GUARDRAIL.search(m["title"] + " " + note), k
-        assert "middle case" in note.lower(), k
-        # a 90% range and the Low and High cases are never drawn as one range: the note says the cases are not drawn
-        if k in ("chart_class", "chart_ntr"):
-            assert "not drawn" in note and labels.RANGE_OUTCOME in note
+        assert "middle case" not in (m["title"] + note).lower(), k             # [v0.6.7, item 2]

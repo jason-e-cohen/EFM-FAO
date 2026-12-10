@@ -140,7 +140,7 @@ def test_labels_by_source(syn_cfg, worlds):
     text = risk.shock_text(syn_cfg, cells)
     assert text == ("Year-to-year variation included: 0.11 from public ABA data on law school yields (fall 2011 to "
                     "2025 entering classes) plus 0.043 for the uncertainty in a starting point built from 3 of your "
-                    "past classes; total 0.118.")
+                    "past classes; combined 0.118.")
     assert risk.shock_labels(syn_cfg, cells) == [text.rstrip(".")]
     raw = copy.deepcopy({k: v for k, v in syn_cfg.items() if not k.startswith("_")})
     raw["risk"]["shock_source"] = "illustrative"
@@ -168,9 +168,12 @@ def test_inputs_rows_and_formulas(main_wb):
     p = risk.shock_parts(run.cfg, run.cells)
     f, v = main_wb["formulas"], main_wb["values"]
     assert _cell(f, "in_common_shock_sd").value == 0.11
-    assert str(_cell(f, "in_s_base").value).startswith("=SQRT(")
-    assert "History!" in str(_cell(f, "in_s_base").value)
-    assert str(_cell(f, "in_s").value) == "=SQRT(in_common_shock_sd^2+in_s_base^2)"
+    # [v0.6.7, R51-08] both carry a message in place of the figure when a past class has no admitted or enrolled
+    # students
+    fb, fs = str(_cell(f, "in_s_base").value), str(_cell(f, "in_s").value)
+    assert fb.startswith("=IF(") and ",SQRT(" in fb and "History!" in fb and labels.S_BASE_NOT_COMPUTED[:40] in fb
+    assert fs.startswith("=IF(") and fs.endswith(",SQRT(in_common_shock_sd^2+in_s_base^2))")
+    assert labels.S_BASE_NOT_COMPUTED[:40] in fs
     assert close(_cell(v, "in_s_base").value, p["s_base"]) and close(_cell(v, "in_s").value, p["s"])
     # plain labels beside each (column A), the code name in the setting column
     from sw import dictionary as DD
@@ -187,7 +190,7 @@ def test_inputs_rows_and_formulas(main_wb):
                     continue
                 n_s += len(re.findall(r"\bin_s\^2", t))
                 if "in_common_shock_sd" in t:
-                    assert t == "=SQRT(in_common_shock_sd^2+in_s_base^2)" or "Year-to-year variation" in t, \
+                    assert t == fs or "Year-to-year variation" in t, \
                         (ws.title, c.coordinate)
     assert n_s >= 100, n_s
 

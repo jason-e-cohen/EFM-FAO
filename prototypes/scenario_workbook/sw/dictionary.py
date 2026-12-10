@@ -57,8 +57,8 @@ def fill(template, **kw):
 
 
 def label(rid, **kw):
-    """The plain label of row rid (CP-1), placeholders filled."""
-    return fill(row(rid)["client_label"], **kw)
+    """The plain label of row rid (CP-1), placeholders filled, bold markup removed (spec 0E item 3)."""
+    return plain(fill(row(rid)["client_label"], **kw))
 
 
 def definition(rid, **kw):
@@ -98,3 +98,31 @@ def rid(name, layer="output"):
 def lab(name, **kw):
     """label(rid(name)): the plain label of a display row named by its analyst name."""
     return label(rid(name), **kw)
+
+
+# [v0.6.7, 0E item 3] bold within labels: `**...**` in client_label marks a bold run (Excel rich text). label() and lab()
+# return the text with the markup removed; mlabel() and mlab() keep it for the writers that render the runs.
+MARK = "**"
+
+
+def plain(text):
+    """The text with the bold markup removed."""
+    return text.replace(MARK, "") if isinstance(text, str) else text
+
+
+def runs(text):
+    """[(piece, bold), ...] of a marked text; empty pieces dropped."""
+    out = []
+    for i, piece in enumerate(text.split(MARK)):
+        if piece:
+            out.append((piece, i % 2 == 1))
+    return out
+
+
+def mlabel(rid, **kw):
+    """The label of row rid with its bold markup kept."""
+    return fill(row(rid)["client_label"], **kw)
+
+
+def mlab(name, **kw):
+    return mlabel(rid(name), **kw)

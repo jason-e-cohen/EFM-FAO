@@ -182,7 +182,9 @@ def test_chance_chart_reads_each_outcomes_row(built, which):
     held = {DD.label("OUT-020", measure=run.cfg["score"]["measure"], t=f"{t:g}")
             for m_, t in risk.median_targets(run.cfg) if m_ == "score"}             # [v0.6.6, 0D] LSAT only
     gpa = {DD.label("OUT-020", measure="GPA", t=f"{t:g}") for m_, t in risk.median_targets(run.cfg) if m_ == "gpa"}
-    for j, s in enumerate(ser):
+    # [v0.6.7, R51-09] series run last scenario to first (and outcomes bottom-up) so the legend reads in bar order
+    for i, s in enumerate(ser):
+        j = nS - 1 - i
         assert s["cat"] == cat
         assert s["val"] == rng("Charts", r0, 2 + j, r1, 2 + j)
         if j == 0:
@@ -308,3 +310,42 @@ def test_overview_links_point_at_the_labelled_summary_rows(built, which):
             col = get_column_letter(3 + j)
             assert ov.cell(r, 3 + j).value == f"=Summary!${col}${rs}", (lab, j)
     assert 12 <= n <= 20, n
+
+
+def axis_titles_of(path):
+    """[(chart title, [axis title text, ...])] from each chart's XML on the Charts sheet (every axis element, primary
+    and secondary, in document order)."""
+    import xml.etree.ElementTree as ET
+    z = zipfile.ZipFile(path)
+    out = []
+    for n in sorted(x for x in z.namelist() if re.match(r"xl/charts/chart\d+\.xml$", x)):
+        root = ET.fromstring(z.read(n))
+        title = "".join(t.text or "" for t in root.find("c:chart/c:title", NS).iter(f"{{{NS['a']}}}t"))
+        axes = []
+        for tag in ("catAx", "valAx", "dateAx"):
+            for ax in root.iter(f"{{{NS['c']}}}{tag}"):
+                if (ax.find("c:delete", NS) is not None and ax.find("c:delete", NS).get("val") == "1"):
+                    continue
+                t = ax.find("c:title", NS)
+                axes.append("".join(x.text or "" for x in t.iter(f"{{{NS['a']}}}t")) if t is not None else "")
+        out.append((title, axes))
+    return out
+
+
+@pytest.mark.parametrize("which", ["main", "hold"])
+def test_every_chart_has_both_axis_titles(built, which):
+    """[v0.6.7, item 5] Each chart's XML carries a title on its category (or x) axis and on its value axis, from the
+    dictionary's axis rows, capitalized; units in the title where the axis has one."""
+    b = built[which]
+    got = axis_titles_of(b["path"])
+    assert len(got) == 9
+    m = b["info"]["run"].cfg["score"]["measure"]
+    meas = m if m.strip().lower() == "score" else f"{m} score"
+    names = {DD.lab(r["analyst_name"], measure=meas) for r in DD.rows() if r["analyst_name"].startswith("axis_")}
+    for title, axes in got:
+        shown = [a for a in axes if a]
+        assert len(shown) >= 2, (title, axes)
+        for a in shown:
+            assert a[0].isupper(), (title, a)
+            assert a[0].lower() + a[1:] in {n[0].lower() + n[1:] for n in names}, (title, a)
+

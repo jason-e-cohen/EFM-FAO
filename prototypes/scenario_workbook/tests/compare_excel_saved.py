@@ -14,7 +14,7 @@ a file in which every formula cell still holds -999 is refused as not recalculat
 cell, as Excel saved it, with the Python value at test 3's tolerances (strings and integers exact; floats within 1e-6
 relative, 1e-9 absolute near zero); a cell still holding -999 fails. It also compares each cell's formula text with the
 rebuild's (case, spacing, the _xlfn. prefix and the printing of numeric literals ignored), so a formula typed over
-shows even when its value happens to match, and it lists input cells (Inputs, Levers) that differ from the build.
+shows even when its value happens to match, and it lists input cells (Inputs, What-If) that differ from the build.
 Results go to output/excel_check/<build_id>.json (R4-15, DECISIONS Nov 19: one file per build, which no test
 overwrites; tests pass --report with a temporary path). Exit status 0 when every cell was recalculated, has the built
 formula and matches; 1 otherwise; 2 when the file is refused.
@@ -163,7 +163,7 @@ def main(argv=None):
 
         # inputs edited in the saved copy (constants on Inputs and Levers that differ from the build)
         edited = []
-        for sheet in ("Inputs", "Levers") + (("Reproduce",) if reproduce else ()):
+        for sheet in ("Inputs", "What-If") + (("Reproduce",) if reproduce else ()):
             wb_, ws_ = built[sheet], forms[sheet]
             for row in wb_.iter_rows():
                 for c in row:

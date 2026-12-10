@@ -6,7 +6,7 @@ ASSUMPTION_LABEL = "Includes client-input assumptions (yield shift, application 
 # [v0.6.5, O37] two-part s: SHOCK_LABEL is the public text; the illustrative text stays for configs that set it
 SHOCK_LABEL = ("Year-to-year variation included: {s_year} from public ABA data on law school yields (fall 2011 to 2025 "
                "entering classes) plus {s_base} for the uncertainty in a starting point built from {H} of your past "
-               "classes; total {s}.")
+               "classes; combined {s}.")                                            # [v0.6.7, R51-10]
 SHOCK_LABEL_ILLUSTRATIVE = "Year-to-year variation assumed (s = {s}), not yet calibrated"
 SEGMENT_SHARE_LABEL = "Segment share assumed, not from client data"
 # [v0.6.6, BR-8] segment cells split from client state totals (prep/segment_shares.py; share_source client_counts)
@@ -44,10 +44,10 @@ CONTINUING_LABEL = ("continuing-student revenue from the client's counts and awa
 CONTINUING_MOVES = ("continuing-student revenue recalculated at each tuition: paying continuing students x tuition, "
                     "less their awards")                                                        # [v0.6.6, BR-4]
 POOL_BREAKEVEN_LABEL = ("application multiple (versus the base year) at which the expected class "
-                        "meets the target or the mean cushion reaches zero; not a chance")
+                        "meets the target or the mean net margin reaches zero; not a chance")
 POOL_YTD_MARKER = "growth to date ({as_of}) is about here"
 POOL_YTD_NO_DATE = "date not given"
-PCT_MARGIN_UNIT = ("cushion counted in swaps: replacing a student at or above the target score with one below it "
+PCT_MARGIN_UNIT = ("net margin counted in swaps: replacing a student at or above the target score with one below it "
                    "uses one; adding a student below it, without removing one, uses less than one")
 GPA_PCT_NOTE = "GPA percentiles are not supported (the data have one GPA boundary)."
 
@@ -103,10 +103,11 @@ SEGMENT_APPROX = "approximate (fewer than 30 students expected)"  # [v0.6.1, OP-
 
 # Incentive block [v0.6, B1-4, B1-11]
 INCENTIVE_VALID = "valid"
-INCENTIVE_NOT_VALID = "not valid: the parent scenario differs in more than the incentive"
+INCENTIVE_NOT_VALID = "The scenario differs in more than the incentive."                     # [v0.6.7, N36]
 AID_PER_ADDITIONAL = "aid per additional student"
 SAVINGS_PER_LOST = "savings per student lost"
 UNDER_HALF = "change under half a student"
+MORE_THAN = "more than {x}"             # [v0.6.7, N35] cost per additional student when the incentive adds under half
 
 # Class-size table [v0.6, B1-19]
 CT_OK = "OK"
@@ -120,8 +121,18 @@ AWARDS_IGNORED_ONE = "1 award entry ignored: full-tuition flag set."
 AWARDS_IGNORED_MANY = "{k} award entries ignored: full-tuition flag set."
 FT_CONFLICT_CHECK = "award entered for a full-tuition group is ignored; clear the flag to use it"
 
+# [v0.6.7, 0E items 1 to 3] the polish pass: the fixed-plan note (N7, N8; verbatim), the mark of a value left out on
+# purpose and its legend (N15), the class-size table's footnote for rows trimming cannot reach (N43)
+FIXED_PLAN_NOTE = ("These ranges and chances assume the admit plan is set now and not adjusted during the cycle. In "
+                   "practice the office manages the class, so they will shift as the cycle proceeds.")
+DASH = "--"
+DASH_LEGEND = "-- not applicable to this scenario"
+CT_FOOTNOTE = ("-- in a row: trimming cannot reach that class size, or it is above the class cap. A row at or above "
+               "the scenario's expected class shows the scenario without trimming.")
+S_BASE_NOT_COMPUTED = "not computed: a past class has no admitted or enrolled students (see Checks)"    # R51-08
+HISTORY_ZERO = "past class {years} has no admitted or enrolled students; the year-to-year variation is not computed"
+
 # [PD-1.1, C2] the acceptable-range placeholder of a label shared by several scenarios when their ranges differ at build
-RANGE_PER_SCENARIO = "set per scenario"
 
 # Build-time inputs and static figures [v0.6.2, P2-06, P2-07]
 REBUILD_NEEDED = "rebuild needed: differs from its value at build ({build})"
@@ -130,7 +141,7 @@ EXACT_STALE = ("stale: segment expected enrollment, goal, cells or year-to-year 
                "rebuild for the exact value")                                                         # PD1-05
 SCOPE_ERROR = ("error: the incentive is aimed at the priority segment, but the data have no segment "
                "students (Python refuses this scenario)")
-SEGMENT_UNNAMED = "error: several segments are configured and none is named; name the active segment on Levers"
+SEGMENT_UNNAMED = "error: several segments are configured and none is named; name the active segment on the What-If sheet"
 
 # Evidence label (information only; never a judgment of the award)
 EVIDENCE_OBSERVED = "observed"
@@ -148,8 +159,8 @@ MARGINAL_ADMIT_NOTE = (
 # Policy choices stated in the README [v0.6, B1-24, B3-3]
 POLICY_UNSCORED_TRIMMED_FIRST = ("When the class is made smaller, applicants without a score are "
                                  "trimmed first. This is a policy choice with access implications.")
-POLICY_UNSCORED_EXCLUDED = ("Students without a score are left out of both sides of the median "
-                            "cushions and reported as a count.")
+POLICY_UNSCORED_EXCLUDED = ("Students without a score are left out of both sides of the net "
+                            "margins above the median and reported as a count.")
 
 
 _shock_shown = ("illustrative", "public")       # [v0.6.5, O37] sources with a label and the "under 5%" display

@@ -238,8 +238,9 @@ def uncommitted_files():
 def load_cells(cfg, data, seed):
     if data == "synthetic":
         from . import synth_cells
-        return synth_cells.generate(cfg, seed), {"data_source": f"synthetic (sw/synth_cells.py, seed {seed})"}
-    return read_csv(data, cfg), {"data_source": os.path.basename(data)}
+        return synth_cells.generate(cfg, seed), {"data_source": f"synthetic (sw/synth_cells.py, seed {seed})",
+                                                 "data_kind": "synthetic", "data_seed": seed}      # [v0.6.7, R51-07]
+    return read_csv(data, cfg), {"data_source": os.path.basename(data), "data_kind": "client"}
 
 
 def build(cfg_path, data, scenarios_path, out_root, seed=101, pdf=False, sentinel=False, name="workbook.xlsx",

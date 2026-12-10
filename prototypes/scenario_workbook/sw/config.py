@@ -419,16 +419,19 @@ def scenario_class_range(cfg, scen):
     return float(lo), float(hi)
 
 
-def check_class_range(cfg, lo, hi, target):
+def check_class_range(cfg, lo, hi, target, cap=None):
     """[PD-1.1, C2, PD1-03] The Checks verdict on a scenario's acceptable class range: "OK", or the first of: the low
-    end above the high end; an end outside class.supported_range; the class target outside the range. The workbook's
-    Checks row computes the same from the live Levers cells."""
+    end above the high end; an end outside class.supported_range; [v0.6.7, C7] the high end above the scenario's class
+    cap (when cap is given); the class target outside the range. The workbook's Checks row computes the same from the
+    live What-If cells."""
     slo, shi = cfg["class"].get("supported_range", [0.7 * float(cfg["class"]["cap"]), float(cfg["class"]["cap"])])
     lo, hi, target = float(lo), float(hi), float(target)
     if lo > hi:
         return RANGE_CHECK_ORDER
     if lo < float(slo) or hi > float(shi):
         return RANGE_CHECK_SUPPORTED.format(lo=f"{float(slo):g}", hi=f"{float(shi):g}")
+    if cap is not None and hi > float(cap):
+        return RANGE_CHECK_CAP
     if not lo <= target <= hi:
         return RANGE_CHECK_TARGET
     return "OK"
@@ -437,6 +440,7 @@ def check_class_range(cfg, lo, hi, target):
 RANGE_CHECK_ORDER = "low end above the high end"
 RANGE_CHECK_SUPPORTED = "outside the supported range ({lo} to {hi})"
 RANGE_CHECK_TARGET = "class target outside the range"
+RANGE_CHECK_CAP = "high end above the class cap"                                     # [v0.6.7, C7]
 
 
 def continuing_ntr(cfg, tuition):

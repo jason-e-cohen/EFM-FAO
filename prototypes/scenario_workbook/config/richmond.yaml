@@ -1,4 +1,4 @@
-# Richmond client config (spec section 2). Client-confidential: Richmond values live only here (spec rule 7).
+# Richmond client config (spec section 2). Client-confidential. Brandon's stated policy settings and public figures live here; values taken from Richmond's files go in the local config outside the repository (BR-10).
 # Values are those stated in Prototype_Spec_Scenario_Workbook_v0.6.md section 2 and CLAUDE.md.
 # [v0.6.6, BR-10] This committed file holds Brandon's stated policy settings (cap, target, range, percentile targets,
 # floor) and public figures only. Anything taken from Richmond's files, and financial figures (continuing.*, ntr_target,

@@ -67,8 +67,9 @@ def texts(ws, col=None, row=None):
 
 
 def template_re(t):
-    """A client label template as a regex: {placeholders} match any text."""
-    parts = re.split(r"\{[^{}]*\}", t)
+    """A client label template as a regex: {placeholders} match any text. [v0.6.7, item 3] Compared with its bold
+    markup removed (the workbook prints the marked words as bold runs; test_bold_runs checks them)."""
+    parts = re.split(r"\{[^{}]*\}", DD.plain(t))
     return re.compile("^" + ".+?".join(re.escape(p) for p in parts) + "$", re.S)
 
 
@@ -226,15 +227,19 @@ def summary_labels(wb):
     Notes (italic), header words, scenario names and narratives are left out."""
     ws = wb["Summary"]
     stop = _print_stop(ws, DD.lab("definitions_title"))
-    scen = set(texts(wb["Levers"], row=4))
+    scen = set(texts(wb["What-If"], row=4))
     out = set()
     for r in range(2, stop):
         a = ws.cell(r, 1)
         v = a.value
         if not isinstance(v, str) or not v or (a.font is not None and a.font.i):
             continue
-        if v in ("figure", "scenario"):
-            out |= set(t for t in texts(ws, row=r) if t not in ("figure", "scenario", ""))
+        # [v0.6.7, items 1 and 3] the label line and table footnotes (8-point text) are not figure labels; the
+        # header words are in sentence case
+        if a.font is not None and a.font.sz and float(a.font.sz) == 8.0:
+            continue
+        if v in ("Figure", "Scenario"):
+            out |= set(t for t in texts(ws, row=r) if t not in ("Figure", "Scenario", ""))
             continue
         if v in scen or v == labels.RESPONSE_LABEL:
             continue
@@ -244,7 +249,7 @@ def summary_labels(wb):
 
 def test_summary_labels(rows, builds):
     outs = rows                                         # echoes of levers sit on their input rows
-    scen = {s for b in (builds['live'], builds['repro']) for s in texts(b["Levers"], row=4)}
+    scen = {s for b in (builds['live'], builds['repro']) for s in texts(b["What-If"], row=4)}
     labs = (summary_labels(builds["live"]) | summary_labels(builds["repro"])) - scen - {"case", "unit", "part"}
     missing = sorted(t for t in labs if not matches(t, outs))
     assert not missing, f"Summary labels without a row: {missing}"
@@ -257,7 +262,7 @@ def _matching(text, rs):
 def test_client_text_equals_the_dictionary(rows, builds):
     """CP-1, CP-6: every client-visible label in the workbook comes from the dictionary and carries no code name, review
     ID or config key (CP-2): the Summary's printed labels and headers, each Definitions row (label and definition),
-    the Overview (label and 'what this means'), the chart titles, the plain labels on Inputs and Levers (each beside
+    the Overview (label and 'what this means'), the chart titles, the plain labels on Inputs and What-If (each beside
     its code name in the grey setting column), and the Distribution rows. Every client-safe row has a label,
     definition, section, order and tier (test_client_safe_rows)."""
     wb = builds["live"]
@@ -279,20 +284,22 @@ def test_client_text_equals_the_dictionary(rows, builds):
     assert len(defs) >= 120, len(defs)
     for lab, df in defs.items():
         ms = _matching(lab, rows)
-        assert ms and any(m["client_definition"] == df for m in ms), (lab, df)
+        # [v0.6.7, item 4] definitions print filled in (the score name, the target, the segment's members)
+        assert ms and any(template_re(m["client_definition"]).match(df) for m in ms), (lab, df)
+        assert "{" not in df and "**" not in df, (lab, df)
     # every printed figure label has a definition in the Definitions list
     titles = [x for x in rows if x["analyst_name"].startswith("sec_title_") or x["analyst_name"] in
-              ("narratives_title", "h_from", "h_response")]
-    scen = set(texts(wb["Levers"], row=4))
+              ("narratives_title", "h_from", "h_response", "summary_exec")]
+    scen = set(texts(wb["What-If"], row=4))
     undefined = sorted(t for t in printed if t not in defs and t not in scen and not _matching(t, titles))
     assert not undefined, undefined[:10]
     ov = wb["Overview"]
     n = 0
     for r in range(4, ov.max_row + 1):
         a, b = ov.cell(r, 1).value, ov.cell(r, 2).value
-        if isinstance(a, str) and isinstance(b, str):
+        if isinstance(a, str) and isinstance(b, str) and a != "Figure":       # [v0.6.7, item 3] the header row
             ms = _matching(a, rows)
-            assert ms and any(m["client_definition"] == b for m in ms), (a, b)
+            assert ms and any(template_re(m["client_definition"]).match(b) for m in ms), (a, b)   # filled in (0E)
             n += 1
     assert n >= 12
     inp = wb["Inputs"]
@@ -308,7 +315,7 @@ def test_client_text_equals_the_dictionary(rows, builds):
             cands = by_name.get(setting, []) + [x for x in rows if setting in x["excel_location"]]
             assert any(a in (x["client_label"], x["plain_name"]) for x in cands), (setting, a)
     assert n >= 60, n
-    lv = wb["Levers"]
+    lv = wb["What-If"]
     for f, rid_, _ in wbmod.LEVER_FIELDS:
         rr = next(r for r in range(1, 40) if lv.cell(r, 2).value == f)
         assert lv.cell(rr, 1).value == DD.label(rid_), f
@@ -461,7 +468,8 @@ def test_summary_order_by_tier(rows, builds):
     seg = cfg["segments"][0]["members_label"] if cfg["segments"] else ""
     titles = {}
     for x in "ABCDEFGH":
-        titles[DD.lab("sec_title_" + x, measure=cfg["score"]["measure"], segment=seg)] = x
+        m = cfg["score"]["measure"]                    # [v0.6.7, item 4 C] titles carry the score name
+        titles[DD.lab("sec_title_" + x, measure=m if m.strip().lower() == "score" else f"{m} score", segment=seg)] = x
     stop = _print_stop(ws, DD.lab("narratives_title"))
     sec, last, in_table, seen_tech_in_h = None, -1, False, 0
     for r in range(1, ws.max_row + 1):
@@ -472,7 +480,7 @@ def test_summary_order_by_tier(rows, builds):
         if isinstance(v, str) and v.startswith("F. "):
             sec, in_table = "F", False
             continue
-        if v == "figure":
+        if v == "Figure":
             in_table = True
             continue
         if not in_table or not isinstance(v, str) or not v or ws.cell(r, 1).font.i:
@@ -486,6 +494,8 @@ def test_summary_order_by_tier(rows, builds):
             continue
         if r < stop and sec in "ABCDEG":
             assert "technical" not in tiers or tiers != {"technical"}, (sec, v)
+            if sec == "D":
+                continue                # [v0.6.7, item 4 D] spec 0E sets section D's row order (N31, N33)
             t = min(rank[x["client_tier"]] for x in ms)
             assert t >= last, (sec, v, "headline rows come first")
             last = t

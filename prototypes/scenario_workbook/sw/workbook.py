@@ -40,25 +40,27 @@ from . import xltext as XT
 from .config import (check_class_range, excel_round0, ntr_target_effective, pct_lattice_n, plan_increase_pct,
                      continuing_ntr, round_apps_after_pool, scenario_class_range, RANGE_CHECK_ORDER as CFG_RANGE_CHECK_ORDER,
                      RANGE_CHECK_SUPPORTED as CFG_RANGE_CHECK_SUPPORTED, RANGE_CHECK_TARGET as CFG_RANGE_CHECK_TARGET,
+                     RANGE_CHECK_CAP as CFG_RANGE_CHECK_CAP,
                      round_to, scenario_tuition)
 
+LEVERS = "What-If"                            # [v0.6.7, N46] the Levers sheet; code names keep "Levers"
 CASE_SHEET = {"low": "Ledger_Low", "middle": "Ledger_Middle", "high": "Ledger_High"}
 # R51-01 [v0.6.6]: a note's variation-label clause, kept live: SEG_A pre SEG_L post SEG_B renders as pre + the label (with
 # its closing period) + post while the label shows (illustrative or public), and as nothing otherwise. In Excel the
 # label is the Summary header cell (C3), so every printed copy follows edits to History, s_year and the shock source.
 SEG_A, SEG_L, SEG_B = "\u0002", "\u0001", "\u0003"
+SEG_ASM = "\u0004"          # [v0.6.7, item 1] live clause: " ASSUMPTION_LABEL." while any scenario sets one
 SHOCK_PART = "\u0004shock"                    # a _chart_note part: the label as its own sentence
-SHOCK_CELL = (2, 2)                           # Summary C3: the one label cell
 CASE_TITLE = {"low": "Low", "middle": "Middle", "high": "High"}
 SEG_NONE = "(none)"
 # [v0.6.5, O37] labels.shock_on in Excel (no OR: spec section 6 formula vocabulary)
 XL_SHOCK_ON = '((in_shock_source="illustrative")+(in_shock_source="public")>0)'
 BIG = "1E+99"
-SHEETS = ["README", "Overview", "Charts", "Inputs", "History", "Response", "Levers", "Ledger_Low", "Ledger_Middle",
+SHEETS = ["README", "Overview", "Charts", "Inputs", "History", "Response", LEVERS, "Ledger_Low", "Ledger_Middle",
           "Ledger_High", "Summary", "Trim", "Distribution", "Checks", "RunLog"]          # CP-4: Overview after README
 PROBE_A, PROBE_B = 0.35, 0.14        # 0.35 / 0.14 = 2.4999999999999996 in IEEE double (R3-3 rounding probe)
 PROBE_EXPR = "0.35/0.14"
-REPRO_SHEETS = ["README", "Inputs", "History", "Response", "Levers", "Ledger_Low", "Ledger_Middle", "Ledger_High",
+REPRO_SHEETS = ["README", "Inputs", "History", "Response", LEVERS, "Ledger_Low", "Ledger_Middle", "Ledger_High",
                 "Summary", "Distribution", "Checks", "Reproduce", "RunLog"]
 MODE_LABEL = {"live": "Live", "reproduce": "Reproduce"}
 LABEL_CHARS = 62        # characters per line of a column-A Summary label (46 wide, Arial 9) [R4-02]
@@ -135,6 +137,10 @@ def _clean(v):
     return v
 
 
+class Lab(str):
+    """A dictionary label with its row id and template fields (column headings, for Definitions)."""
+
+
 class Book:
     def __init__(self, run, path, sentinel=False):
         self.run, self.cfg, self.cells = run, run.cfg, run.cells
@@ -182,30 +188,43 @@ class Book:
         return t if (not t or t.endswith(".")) else t + "."
 
     def lbl_x(self, sheet):
-        """Excel: the label from the Summary header cell, with a closing period under either source."""
-        c = a1(*SHOCK_CELL) if sheet == "Summary" else ref("Summary", *SHOCK_CELL)
-        return f'IF(in_shock_source="illustrative",{c}&".",{c})'
+        """Excel: the label from its Inputs cell (in_shock_label), with a closing period under either source."""
+        return 'IF(in_shock_source="illustrative",in_shock_label&".",in_shock_label)'
 
     def marked(self, text, sheet):
-        """(formula or None, value) for a note that may hold conditional label clauses (shock_seg)."""
-        if SEG_A not in text:
+        """(formula or None, value) for a note that may hold conditional label clauses (shock_seg; SEG_ASM, the
+        client-input assumption label)."""
+        if SEG_A not in text and SEG_ASM not in text:
             return None, text
         val, parts = [], []
-        rest = text
-        while SEG_A in rest:
-            lit, rest = rest.split(SEG_A, 1)
-            seg, rest = rest.split(SEG_B, 1)
-            pre, post = seg.split(SEG_L, 1)
-            if lit:
-                val.append(lit)
-                parts.append(xs(lit))
-            if self.shock_on:
-                val.append(pre + self.shock_label_p() + post)
-            parts.append(f'IF({XL_SHOCK_ON},{xs(pre)}&{self.lbl_x(sheet)}&{xs(post)},"")')
-        if rest:
-            val.append(rest)
-            parts.append(xs(rest))
+        for tok in re.split(f"({SEG_A}[^{SEG_B}]*{SEG_B}|{SEG_ASM})", text):
+            if not tok:
+                continue
+            if tok == SEG_ASM:
+                x, v = self.assume_x()
+                if v:
+                    val.append(" " + labels.ASSUMPTION_LABEL + ".")
+                parts.append(f'IF({x}>0,{xs(" " + labels.ASSUMPTION_LABEL + ".")},"")')
+            elif tok.startswith(SEG_A):
+                pre, post = tok[1:-1].split(SEG_L, 1)
+                if self.shock_on:
+                    val.append(pre + self.shock_label_p() + post)
+                parts.append(f'IF({XL_SHOCK_ON},{xs(pre)}&{self.lbl_x(sheet)}&{xs(post)},"")')
+            else:
+                val.append(tok)
+                parts.append(xs(tok))
         return "&".join(parts), "".join(val)
+
+    ASSUME_FIELDS = ("yield_shift_pts", "yield_shift_pts_in", "yield_shift_pts_out", "yield_shift_pts_segment",
+                     "segment_pool_lift_pct")
+
+    def assume_x(self):
+        """[v0.6.7, item 1] (Excel count, Python bool): does any scenario set a yield shift or an application lift on
+        What-If (the condition under which ASSUMPTION_LABEL applies; it was in each narrative's label list)."""
+        x = "(" + "+".join(f'(IF({self.LV(s.name, k)}="",0,{self.LV(s.name, k)})<>0)'
+                           for s in self.run.scenarios for k in self.ASSUME_FIELDS) + ")"
+        v = any(getattr(s, k) not in (None, 0, 0.0) for s in self.run.scenarios for k in self.ASSUME_FIELDS)
+        return x, v
 
     def write_note(self, sheet, r0, c0, r1, c1, text, fmt="notew"):
         """A merged note; a formula when it carries the variation label (registered as a label copy, R51-01). Returns
@@ -221,7 +240,8 @@ class Book:
         if (r0, c0) != (r1, c1):
             ws.merge_range(r0, c0, r1, c1, "", self.f[fmt])
         self.fx(sheet, r0, c0, f, v, fmt)
-        self.shock_copies.append((sheet, r0, c0))
+        if SEG_A in text:                      # a copy of the variation label (not only the assumption clause)
+            self.shock_copies.append((sheet, r0, c0))
         return v
 
     def shock_x(self, period=True):
@@ -245,7 +265,16 @@ class Book:
         inh = dict(base, font_color="#0000FF", locked=False, italic=True, bg_color="#F7F9FD")
         self.f = {
             "title": F(dict(base, bold=True, font_size=13)),
-            "h": F(dict(base, bold=True, bottom=1, text_wrap=True, valign="bottom")),
+            # [v0.6.7, N3, N23] column headers centered (their text in sentence case)
+            "h": F(dict(base, bold=True, bottom=1, text_wrap=True, valign="bottom", align="center")),
+            # [v0.6.7, item 1] the label line under a printed page's header: one short line, not italic
+            "labline": F(dict(base, font_size=8, font_color="#404040", text_wrap=True, valign="top")),
+            # [v0.6.7, item 2] the Overview's blocks: block headings, bullets and the narrative
+            "blk": F(dict(base, bold=True, font_size=10)),
+            "bul": F(dict(base, text_wrap=True, valign="top", indent=1)),
+            "foot": F(dict(base, font_size=8, text_wrap=True, valign="top")),       # a table's footnote, not italic
+            "rp": F(base), "rb": F(dict(base, bold=True)),                          # rich-text runs (item 3)
+            "rp_lw": F(dict(base, text_wrap=True)),
             "hl": F(dict(base, bold=True)),
             "hlt": F(dict(base, bold=True, valign="top")),
             "sec": F(dict(base, bold=True, font_size=11, bg_color="#E8E8E8")),
@@ -305,7 +334,80 @@ class Book:
             ws.write_number(r, c, v, self.f[fmt])
 
     def txt(self, sheet, r, c, t, fmt="t"):
-        self.ws[sheet].write_string(r, c, str(t), self.f[fmt])
+        t = str(t)
+        if DD.MARK in t:                                  # [v0.6.7, item 3] a marked label: Excel rich text
+            self.rich(sheet, r, c, t, fmt)
+            return
+        self.ws[sheet].write_string(r, c, t, self.f[fmt])
+
+    def rich(self, sheet, r, c, text, fmt="t"):
+        """[v0.6.7, item 3] A label with **bold** runs as Excel rich text; the cell keeps format fmt. A label that is
+        all one weight is written plain (XlsxWriter needs two runs for a rich string)."""
+        rs = DD.runs(text)
+        ws = self.ws[sheet]
+        if len(rs) < 2:
+            plain = DD.plain(text)
+            ws.write_string(r, c, plain, self.f[fmt] if not (rs and rs[0][1]) else self.fvar(fmt, bold=True))
+            return
+        parts = []
+        for piece, bold in rs:
+            parts += [self.f["rb"] if bold else self.f["rp"], piece]
+        ws.write_rich_string(r, c, *parts, self.f[fmt])
+
+    BAND = "#F2F2F2"            # [v0.6.7, N5, N23] alternating light grey row bands on client tables
+
+    def fvar(self, fmt, **props):
+        """[v0.6.7, item 3] A variant of a format (by name or object) with extra properties: bg_color (row band), top
+        and bottom (scenario-block rules), align, bold. Cached; the variant copies every property of its base."""
+        base = self.f[fmt] if isinstance(fmt, str) else fmt
+        key = (id(base), tuple(sorted(props.items())))
+        cache = self.__dict__.setdefault("_fvars", {})
+        if key in cache:
+            return cache[key]
+        nf = self.wb.add_format()
+        skip = ("xf_format_indices", "dxf_format_indices", "xf_index", "dxf_index", "_format_key", "num_format_index",
+                "font_index", "fill_index", "border_index", "has_font", "has_fill", "has_border", "has_dxf_font",
+                "has_dxf_fill", "has_dxf_border")
+        nf.__dict__.update({k: (v.copy() if isinstance(v, (dict, list)) else v)
+                            for k, v in base.__dict__.items() if k not in skip})
+        for k, v in props.items():
+            getattr(nf, "set_" + k)(v)
+        cache[key] = nf
+        return nf
+
+    def style_rows(self, sheet, rows, c0, c1, blocks=()):
+        """[v0.6.7, N5, N38] Band the rows of a client table (alternating light grey, starting with the first row
+        unbanded) across columns c0..c1, and draw a rule above the first and below the last row of each block (a
+        scenario's rows where scenarios run down the rows). Rewrites the cells' formats in place: XlsxWriter keeps
+        every cell until the workbook closes; an empty cell gets a blank with the band."""
+        ws = self.ws[sheet]
+        first = {b[0] for b in blocks}
+        last = {b[1] for b in blocks}
+        for i, r in enumerate(rows):
+            props = {}
+            if i % 2 == 1:
+                props["bg_color"] = self.BAND
+            if r in first:
+                props["top"] = 1
+            if r in last:
+                props["bottom"] = 1
+            row = ws.table.get(r, {})
+            merged_cov = getattr(self, "_merged_cov", {}).get(sheet, set())
+            for c in range(c0, c1 + 1):
+                cell = row.get(c)
+                if cell is None:
+                    if props and (r, c) not in merged_cov:
+                        ws.write_blank(r, c, None, self.fvar("t", **props))
+                    continue
+                fmt = getattr(cell, "format", None)
+                if fmt is None:
+                    continue
+                p = dict(props)
+                # a figure column's number format right-aligns its text results too (labels.DASH, the clamp text)
+                if c >= 2 and fmt.num_format not in (0, "", "General", "@") and not fmt.text_h_align:
+                    p["align"] = "right"
+                if p:
+                    row[c] = cell._replace(format=self.fvar(fmt, **p))
 
     def name(self, nm, sheet, r0, c0, r1=None, c1=None):
         r1 = r0 if r1 is None else r1
@@ -397,16 +499,16 @@ class Book:
         return ref("Response", self.r0r + i, self.rcol[key])
 
     def LV(self, s, field):
-        return ref("Levers", self.vfield_row[field], self.vblock[s])
+        return ref(LEVERS, self.vfield_row[field], self.vblock[s])
 
     def LVc(self, s, key, i):
         off = {"rate": 0, "award": 1, "ft": 2}[key]
-        return ref("Levers", self.r0v + i, self.vblock[s] + off)
+        return ref(LEVERS, self.r0v + i, self.vblock[s] + off)
 
     def LVR(self, s, key):
         off = {"rate": 0, "award": 1, "ft": 2}[key]
         c = self.vblock[s] + off
-        return rng("Levers", self.r0v, c, self.r0v + self.n - 1, c)
+        return rng(LEVERS, self.r0v, c, self.r0v + self.n - 1, c)
 
     def LR(self, k, s, key):
         c = self.lblock[(k, s)][key]
@@ -490,6 +592,9 @@ class Book:
         def plain_note(t):
             """Inputs notes without review or decision IDs (CP-2)."""
             t = re.sub(r"\s*\[v0\.[^\]]*\]", "", t)
+            # [v0.6.7, R51-04] no client-visible note cites an internal document
+            t = re.sub(r"\s*\((?:methodology|spec) section [^)]*\)", "", t)
+            t = re.sub(r"[;,]?\s*(?:methodology|spec) section \d+\w*(?: item \S+)?", "", t)
             return re.sub(r"\s*\((?:OD-\d+|D\d+|methodology O\d+|R-\d+)\)", "", t)
         ws.set_column(0, 0, 44)
         ws.set_column(1, 1, 18)
@@ -623,7 +728,7 @@ class Book:
         self.txt("Inputs", rt, self.inote, "live; a median target (share 0.5) reads its median score above (italic); "
                                            "Checks lists a score that is not the lowest score of a band. "
                  + labels.GPA_PCT_NOTE, "note")
-        self.txt("Inputs", rc, self.inote, "formula; half the step between possible cushion values, so a smooth curve "
+        self.txt("Inputs", rc, self.inote, "formula; half the step between possible net-margin values, so a smooth curve "
                                            "can stand in for whole-student counts", "note")
         n_p = len(self.ptargets)
         for key, rr in (("pct_q", rq), ("pct_t", rt), ("pct_corr", rc)):
@@ -696,7 +801,7 @@ class Book:
         mab = cfg.get("merit_actual_by_cohort") or {}
         many("merit_actual_by_cohort", "IN-040",
              [mab.get(int(y)) for y in self.cohorts], "in_usd", "live (Checks: history reconciliation)")
-        sec("Risk and response (placeholders until calibrated)")
+        sec("Risk and response")                                   # [v0.6.7, R51-04]
         rk = cfg["risk"]
         one("common_shock_sd", "IN-041", rk["common_shock_sd"], "in_num",
             "live; the public part of the year-to-year variation (methodology section 6)")
@@ -704,14 +809,25 @@ class Book:
         htr = self.h_total_row
         terms = [f'(1-{ref("History", htr, self.hcol["yield"] + j)})/({ref("History", htr, self.hcol["admits"] + j)}'
                  f'*{ref("History", htr, self.hcol["yield"] + j)})' for j in range(len(self.cohorts))]
+        # [v0.6.7, R51-08] a past class with no admitted or enrolled students (an edit to History): a message in
+        # place of s_base and s, and a Checks row naming the class
+        self.h_zero = [(ref("History", htr, self.hcol["admits"] + j), ref("History", htr, self.hcol["yield"] + j))
+                       for j in range(len(self.cohorts))]
+        bad = "+".join(f"({a}<=0)+({y}<=0)" for a, y in self.h_zero)
+        self.h_bad = bad
+        NC = xs(labels.S_BASE_NOT_COMPUTED)
         one("s_base", "INT-064", self.shock["s_base"], "r4",
             "formula: from the History totals, the square root of the sum over past classes of (1 - yield) / (admitted "
             "students x yield), divided by the number of past classes",
-            formula=f"SQRT(({'+'.join(terms)})/{len(terms)}^2)")
+            formula=f"IF({bad}>0,{NC},SQRT(({'+'.join(terms)})/{len(terms)}^2))")
         one("s", "INT-065", self.shock["s"], "r4",
             "formula: the square root of (public part squared + starting-point part squared); every chance and likely "
             "range uses it",
-            formula="SQRT(in_common_shock_sd^2+in_s_base^2)")
+            formula=f"IF({bad}>0,{NC},SQRT(in_common_shock_sd^2+in_s_base^2))")
+        # [v0.6.7, item 1] the one cell every printed copy of the variation label reads (R51-01; was Summary C3)
+        r_lab = one("shock_label", "INT-066", self.shock_txt if self.shock_on else "", "t",
+                    "formula: the year-to-year variation label as printed, from the inputs above", formula=self.shock_x())
+        self.shock_cell = ("Inputs", r_lab, VC)
         one("shock_source", "IN-042", rk["shock_source"], "in_text", "live")
         self.ws["Inputs"].data_validation(self.ir - 1, VC, self.ir - 1, VC,
                                           {"validate": "list", "source": ["illustrative", "public", "client"]})
@@ -735,7 +851,7 @@ class Book:
             "live; reproduce mode uses 1, live mode 0 (spec section 2)")
         one("integer_enrolled", "IN-057", int(cfg["integer_enrolled"]), "in_int",
             "live; reproduce mode uses 1, live mode 0 (spec section 2)")
-        sec("Segments (one active per scenario, chosen on Levers)")
+        sec("Segments (one active per scenario, chosen on the What-If sheet)")
         segs = cfg["segments"]
         hdr = self.ir
         self.ir += 1
@@ -1108,9 +1224,9 @@ class Book:
 
     def w_levers(self):
         run, cells, cfg = self.run, self.cells, self.cfg
-        ws = self.ws["Levers"]
-        self.txt("Levers", 0, 0, "Levers: scenario inputs (Baseline is scenario 0)", "title")
-        self.txt("Levers", 1, 0, "Blue: input. Italic blue: inherited from the parent by formula; type over it to "
+        ws = self.ws[LEVERS]
+        self.txt(LEVERS, 0, 0, "What-If: scenario inputs (Baseline is scenario 0)", "title")
+        self.txt(LEVERS, 1, 0, "Blue: input. Italic blue: inherited from the parent by formula; type over it to "
                                  "override. Grey fill: differs from the parent. While full_tuition is 1 the award is "
                                  "tuition and award_usd is ignored: such an entry is struck through, marked in the note "
                                  "column, counted separately and listed on Checks.", "note")
@@ -1119,28 +1235,28 @@ class Book:
         ws.set_column(5, 5, 2)
         ws.set_column(6, self.vmatrix + len(self.S), 11)
         # CP-1: the plain label from the dictionary in column A; the code name in grey beside it (column B)
-        self.txt("Levers", self.vrow_name, 0, DD.label("IN-089"), "hl")
-        self.txt("Levers", self.vrow_parent, 0, DD.label("IN-090"), "hl")
-        self.txt("Levers", self.vrow_parent, 1, "parent", "setting")
+        self.txt(LEVERS, self.vrow_name, 0, DD.label("IN-089"), "hl")
+        self.txt(LEVERS, self.vrow_parent, 0, DD.label("IN-090"), "hl")
+        self.txt(LEVERS, self.vrow_parent, 1, "parent", "setting")
         for f, rid_, _ in LEVER_FIELDS:
-            self.txt("Levers", self.vfield_row[f], 0, DD.label(rid_))
-            self.txt("Levers", self.vfield_row[f], 1, f, "setting")
-        self.txt("Levers", self.vrow_awards_changed, 0, DD.label("OUT-132"))
-        self.txt("Levers", self.vrow_rates_changed, 0, DD.label("OUT-133"))
-        self.txt("Levers", self.vrow_cells_changed, 0, DD.label("OUT-134"))
-        self.txt("Levers", self.vrow_ignored, 0, DD.label("OUT-135"))
-        self._static_heads("Levers", self.vrow_colhead)
+            self.txt(LEVERS, self.vfield_row[f], 0, DD.label(rid_))
+            self.txt(LEVERS, self.vfield_row[f], 1, f, "setting")
+        self.txt(LEVERS, self.vrow_awards_changed, 0, DD.label("OUT-132"))
+        self.txt(LEVERS, self.vrow_rates_changed, 0, DD.label("OUT-133"))
+        self.txt(LEVERS, self.vrow_cells_changed, 0, DD.label("OUT-134"))
+        self.txt(LEVERS, self.vrow_ignored, 0, DD.label("OUT-135"))
+        self._static_heads(LEVERS, self.vrow_colhead)
         for i in range(self.n):
             r = self.r0v + i
-            self.val("Levers", r, 0, cells.cell_id[i], "datat")
-            self.val("Levers", r, 1, cells.residency[i], "datat")
-            self.val("Levers", r, 2, cells.segment[i] or SEG_NONE, "datat")
+            self.val(LEVERS, r, 0, cells.cell_id[i], "datat")
+            self.val(LEVERS, r, 1, cells.residency[i], "datat")
+            self.val(LEVERS, r, 2, cells.segment[i] or SEG_NONE, "datat")
             s_ = cells.score_lo[i]
-            self.val("Levers", r, 3, None if np.isnan(s_) else float(s_), "int")
-            self.val("Levers", r, 4, cells.gpa_class[i], "datat")
-        self.txt("Levers", self.vrow_colhead, 4, "gpa_class", "h")
-        self.txt("Levers", self.vrow_colhead, 3, "score_lo", "h")
-        self.txt("Levers", self.vrow_colhead, 5, "", "h")
+            self.val(LEVERS, r, 3, None if np.isnan(s_) else float(s_), "int")
+            self.val(LEVERS, r, 4, cells.gpa_class[i], "datat")
+        self.txt(LEVERS, self.vrow_colhead, 4, "gpa_class", "h")
+        self.txt(LEVERS, self.vrow_colhead, 3, "score_lo", "h")
+        self.txt(LEVERS, self.vrow_colhead, 5, "", "h")
         seg_names = [sg["name"] for sg in cfg["segments"]]
         # A blank segment cell means the default, the only configured segment [v0.6.2, P2-07]. Baseline shows it blank
         # unless the scenario file names a segment; children inherit it.
@@ -1151,8 +1267,8 @@ class Book:
             c0 = self.vblock[s.name]
             p = run.parents[s.name]
             ws.set_column(c0 + 3, c0 + 3, 34)
-            self.txt("Levers", self.vrow_name, c0, s.name, "hl")
-            self.txt("Levers", self.vrow_parent, c0, p.name if p else "(none)")
+            self.txt(LEVERS, self.vrow_name, c0, s.name, "hl")
+            self.txt(LEVERS, self.vrow_parent, c0, p.name if p else "(none)")
             for f, _, kind in LEVER_FIELDS:
                 r = self.vfield_row[f]
                 v = getattr(s, f)
@@ -1165,17 +1281,17 @@ class Book:
                 if p is None:
                     if f == "tuition_increase_pct":
                         # [v0.6.3, BM-2] cumulative increase; a year with tuition_by_year_usd takes its dollar figure
-                        self.fx("Levers", r, c0, f"({self.tuition_factor_x(s.plan_year)}-1)*100",
+                        self.fx(LEVERS, r, c0, f"({self.tuition_factor_x(s.plan_year)}-1)*100",
                                 plan_increase_pct(cfg, s.plan_year), "inh_pp")
                     elif f in ("need_total", "class_target", "class_cap", "class_range_lo", "class_range_hi"):
                         src = {"need_total": "in_need_total", "class_target": "in_class_target",
                                "class_cap": "in_class_cap", "class_range_lo": "in_class_range_lo",     # PD-1.1, C2
                                "class_range_hi": "in_class_range_hi"}[f]
-                        self.fx("Levers", r, c0, src, v, "inh_num")
+                        self.fx(LEVERS, r, c0, src, v, "inh_num")
                     elif f == "discount_target":
-                        self.fx("Levers", r, c0, 'IF(in_discount_target="","",in_discount_target)', v, "inh_pct1")
+                        self.fx(LEVERS, r, c0, 'IF(in_discount_target="","",in_discount_target)', v, "inh_pct1")
                     else:
-                        self.val("Levers", r, c0, v, "in_" + fmt_kind)
+                        self.val(LEVERS, r, c0, v, "in_" + fmt_kind)
                 else:
                     pv = getattr(p, f)
                     if kind == "int01":
@@ -1185,9 +1301,9 @@ class Book:
                     pref = a1(r, self.vblock[p.name])
                     if v == pv or (v is None and pv is None):
                         frm = f'IF({pref}="","",{pref})' if kind in ("opt", "text") else pref
-                        self.fx("Levers", r, c0, frm, v, "inh_" + fmt_kind)
+                        self.fx(LEVERS, r, c0, frm, v, "inh_" + fmt_kind)
                     else:
-                        self.val("Levers", r, c0, v, "in_" + fmt_kind)
+                        self.val(LEVERS, r, c0, v, "in_" + fmt_kind)
                 if f == "bonus_scope":
                     ws.data_validation(r, c0, r, c0, {"validate": "list", "source": list(L.BONUS_SCOPES)})
                 if f == "segment" and seg_names:
@@ -1195,7 +1311,7 @@ class Book:
                 if kind == "int01":
                     ws.data_validation(r, c0, r, c0, {"validate": "list", "source": ["0", "1"]})
             for k, h in enumerate([DD.label("IN-112"), DD.label("IN-113"), DD.label("IN-114"), "note"]):
-                self.txt("Levers", self.vrow_colhead, c0 + k, h, "h")
+                self.txt(LEVERS, self.vrow_colhead, c0 + k, h, "h")
             changed, ignored = self.vals["award_changes"][s.name]
             arrs = [s.admit_rate, s.award_usd, s.full_tuition.astype(int)]
             fmts = ["r4", "usd", "int"]
@@ -1204,13 +1320,13 @@ class Book:
                 for k in range(3):
                     v = float(arrs[k][i]) if k < 2 else int(arrs[k][i])
                     if p is None:
-                        self.val("Levers", r, c0 + k, v, "in_" + fmts[k])
+                        self.val(LEVERS, r, c0 + k, v, "in_" + fmts[k])
                     else:
                         pv = [p.admit_rate, p.award_usd, p.full_tuition.astype(int)][k][i]
                         if (v == pv):
-                            self.fx("Levers", r, c0 + k, a1(r, self.vblock[p.name] + k, False), v, "inh_" + fmts[k])
+                            self.fx(LEVERS, r, c0 + k, a1(r, self.vblock[p.name] + k, False), v, "inh_" + fmts[k])
                         else:
-                            self.val("Levers", r, c0 + k, v, "in_" + fmts[k])
+                            self.val(LEVERS, r, c0 + k, v, "in_" + fmts[k])
             ws.data_validation(self.r0v, c0 + 2, self.r0v + self.n - 1, c0 + 2,
                                {"validate": "list", "source": ["0", "1"]})
             # Award entries ignored under the full-tuition flag [v0.6.2, P2-03]: struck through and marked in the note
@@ -1222,7 +1338,7 @@ class Book:
                 r = self.r0v + i
                 aref = (ref("History", self.r0h + i, self.hcol["award"] + self.jbase) if p is None
                         else a1(r, self.vblock[p.name] + 1, False))
-                self.fx("Levers", r, c0 + 3, f'IF(({a1(r, c0 + 2, False)}=1)*({a1(r, c0 + 1, False)}<>{aref})=1,'
+                self.fx(LEVERS, r, c0 + 3, f'IF(({a1(r, c0 + 2, False)}=1)*({a1(r, c0 + 1, False)}<>{aref})=1,'
                                              f'{xs(labels.AWARD_IGNORED)},"")',
                         labels.AWARD_IGNORED if ignored[i] else "", "note")
             r0a = a1(self.r0v, c0 + 1, False)
@@ -1231,7 +1347,7 @@ class Book:
             ws.conditional_format(self.r0v, c0 + 1, self.r0v + self.n - 1, c0 + 1, {
                 "type": "formula", "format": self.f["ignored"],
                 "criteria": f"=({a1(self.r0v, c0 + 2, False)}=1)*({r0a}<>{aref0})"})
-            self.fx("Levers", self.vrow_ignored, c0, f"SUMPRODUCT(({Fs}=1)*({As}<>{Aref}))", int(ignored.sum()), "int")
+            self.fx(LEVERS, self.vrow_ignored, c0, f"SUMPRODUCT(({Fs}=1)*({As}<>{Aref}))", int(ignored.sum()), "int")
             if p is not None:
                 pc = self.vblock[p.name]
                 ws.conditional_format(self.r0v, c0, self.r0v + self.n - 1, c0 + 2, {
@@ -1243,23 +1359,23 @@ class Book:
                 rt_ch = int((s.admit_rate != p.admit_rate).sum())
                 any_ch = int((changed | (s.admit_rate != p.admit_rate)).sum())
                 aw_terms = f"({Fs}<>{Fp})+({As}<>{Ap})*({Fs}=0)"
-                self.fx("Levers", self.vrow_awards_changed, c0, f"SUMPRODUCT((({aw_terms})>0)*1)", aw_ch, "int")
-                self.fx("Levers", self.vrow_rates_changed, c0, f"SUMPRODUCT(({Rs}<>{Rp})*1)", rt_ch, "int")
-                self.fx("Levers", self.vrow_cells_changed, c0, f"SUMPRODUCT((({Rs}<>{Rp})+{aw_terms}>0)*1)", any_ch,
+                self.fx(LEVERS, self.vrow_awards_changed, c0, f"SUMPRODUCT((({aw_terms})>0)*1)", aw_ch, "int")
+                self.fx(LEVERS, self.vrow_rates_changed, c0, f"SUMPRODUCT(({Rs}<>{Rp})*1)", rt_ch, "int")
+                self.fx(LEVERS, self.vrow_cells_changed, c0, f"SUMPRODUCT((({Rs}<>{Rp})+{aw_terms}>0)*1)", any_ch,
                         "int")
             else:
                 for rr in (self.vrow_awards_changed, self.vrow_rates_changed, self.vrow_cells_changed):
-                    self.txt("Levers", rr, c0, "(no parent)", "note")
+                    self.txt(LEVERS, rr, c0, "(no parent)", "note")
         # resolved award matrix (interface contract award_matrix)
         cm = self.vmatrix
-        self.txt("Levers", self.vrow_colhead - 1, cm, DD.label("OUT-136"), "hl")
+        self.txt(LEVERS, self.vrow_colhead - 1, cm, DD.label("OUT-136"), "hl")
         for j, s in enumerate(self.S):
-            self.txt("Levers", self.vrow_colhead, cm + j, s.name, "h")
+            self.txt(LEVERS, self.vrow_colhead, cm + j, s.name, "h")
             lc = run.lcs[s.name]["middle"]
             colL = self.lblock[("middle", s.name)]["award"]
             for i in range(self.n):
-                self.fx("Levers", self.r0v + i, cm + j, ref("Ledger_Middle", self.r0l + i, colL), lc.award[i], "usd")
-        self.name("AWARD_MATRIX", "Levers", self.r0v, cm, self.r0v + self.n - 1, cm + len(self.S) - 1)
+                self.fx(LEVERS, self.r0v + i, cm + j, ref("Ledger_Middle", self.r0l + i, colL), lc.award[i], "usd")
+        self.name("AWARD_MATRIX", LEVERS, self.r0v, cm, self.r0v + self.n - 1, cm + len(self.S) - 1)
         ws.freeze_panes(self.r0v, 1)
 
     # ------------------------------------------------------------------------------------------------------------
@@ -1272,7 +1388,7 @@ class Book:
         self.txt("Reproduce", 1, 0, "Loaded from " + run.meta.get("data_source", "the fixture") + ". While the Inputs "
                  "mode is Reproduce, the Ledgers take each scenario's yield (all three cases) and tuition from here, as "
                  "entered: the response, the yield shift, the floor and the cap do not apply. Admit rates, awards and "
-                 "the pool multiplier are scenario inputs on Levers; Checks compares Levers with the loaded values "
+                 "the pool multiplier are scenario inputs on the What-If sheet; Checks compares the What-If sheet with the loaded values "
                  "below.", "note")
         ws.set_column(0, 0, 24)
         ws.set_column(1, 5, 9)
@@ -1395,7 +1511,7 @@ class Book:
         st = self.lstat
         p_ = run.parents[s.name]
         self.txt(sheet, 2, c0, "Scenario", "hl")
-        self.fx(sheet, 2, c0 + 1, ref("Levers", self.vrow_name, self.vblock[s.name]), s.name, "t")
+        self.fx(sheet, 2, c0 + 1, ref(LEVERS, self.vrow_name, self.vblock[s.name]), s.name, "t")
         self.txt(sheet, 3, c0, DD.label("LG-002"))
         LVf = lambda f: self.LV(s.name, f)  # noqa: E731
         tf = (f"ROUND(in_tuition_base*(1+{LVf('tuition_increase_pct')}/100)/in_tuition_rounding_usd,0)"
@@ -1893,17 +2009,38 @@ class Book:
             ws.set_column(1, 1, 10)
             ws.set_column(2, 40, 14)
             self.srow_dry = dict(self.srow)
+            self.ctpos_dry = dict(self.ctpos)
+            self.smeta_dry = dict(self.smeta)
+            self.smeta_growth_dry = self.smeta_growth
         else:
             self.cpos = {}
             self.pool_parts = {}
             self.srow_dry = {}
+            self.ctpos_dry = {}
         self.srow = {}                 # (row id, instance) -> (Summary row, format, held)
+        self.ctpos = {}                # [v0.6.7] contract-table cells (key, scenario, grid index, column) -> (row, col)
+        self.pending = []              # [v0.6.7] display cells whose cached value is read off a contract cell later
+        self.held_text = {}            # Summary cells written with the hold text (R4-06)
+        self.tables = []               # [v0.6.7, N5, N38] printed client tables: (rows, first col, last col, blocks)
         self.queue = []
         self.h_rows = []               # technical rows waiting for section H
-        self.printed = []              # (section, row id, label) in print order, for Definitions
+        self.printed = []              # (section, row id, label, template fields) in print order, for Definitions
+        self.no_print_reg = False      # contract tables below the print area register no Definitions
         self.strip_pos = {}
+        self.smeta = {}                # [v0.6.7] contract what-if tables: headings, formats, first row
+        self.display_marker_cells = []  # [v0.6.7] display copies of the growth-to-date marker cells
+        self.ct_hidden = []            # [v0.6.7, N42] class-table band-cut columns not printed
         self.sum_maxc = 1 + max(len(self.S), 8)
         S = [s.name for s in self.S]
+        if dry:
+            # [v0.6.7] the contract what-if tables' headings and sizes, before the display copies that print them (both
+            # passes must lay out the same rows); written for real below the print area
+            self.no_print_reg = True
+            for f in (self.sw_tuition, self.sw_yield, self.sw_pool, self.sw_class_table):
+                f(S)
+            self.no_print_reg = False
+            self.smeta_dry, self.smeta_growth_dry = dict(self.smeta), self.smeta_growth
+            self.sr = 0
         self.sw_head()
         for sec in "ABCDEFG":
             getattr(self, f"sec_{sec}")(S)
@@ -1911,16 +2048,37 @@ class Book:
         self.sec_H(S)
         self.sw_definitions()
         self.sw_notes()
-        # R4-01, Phase 4.2: the contract ranges and the working values below are outside the print area
+        # R4-01, Phase 4.2: the contract ranges and the working values below are outside the print area; [v0.6.7] so
+        # are the what-if tables the interface contract names (section F prints display copies of them)
         r_print, c_print = self.sr, self.sum_maxc
         self.sw_contract(S)
+        self.no_print_reg = True
+        self.sw_tuition(S)
+        self.sw_yield(S)
+        self.sw_pool(S)
+        self.sw_class_table(S)
+        self.no_print_reg = False
         self.sw_pool_parts(S)
         if not dry:
+            self.resolve_pending()
+            for rows, c0, c1, blocks in self.tables:
+                self.style_rows("Summary", rows, c0, c1, blocks)
             ws = self.ws["Summary"]
             ws.freeze_panes(4, 2)
             ws.print_area(0, 0, r_print - 1, c_print)
             ws.repeat_columns(0, 1)
             self.summary_print_rows = r_print
+
+    def resolve_pending(self):
+        """[v0.6.7] A display cell copies a contract cell written later on the sheet: its cached value (and test 3's
+        expected value) is the contract cell's, through the display rule."""
+        ws = self.ws["Summary"]
+        for r, c, src, rule in self.pending:
+            v = self.held_text.get(src, self.expected.get(("Summary",) + src, ""))
+            v = _clean(rule(v, lambda rc: self.held_text.get(rc, self.expected.get(("Summary",) + rc, ""))))
+            self.expected[("Summary", r, c)] = v
+            cell = ws.table[r][c]
+            ws.table[r][c] = cell._replace(value=-999 if self.sentinel else v)
 
     # writing helpers that respect the dry pass
     def s_txt(self, r, c, t, fmt="t"):
@@ -1937,36 +2095,77 @@ class Book:
         if not self.dry:
             self.name(nm, "Summary", r0, c0, r1, c1)
 
-    def s_note(self, text, r=None):
+    def s_note(self, text, r=None, fmt="notew"):
         """A note row merged across the scenario columns, wrapped, with a height that fits the text."""
         r = self.sr if r is None else r
         if not self.dry:
             last = 1 + max(len(self.S), 6)
-            v = self.write_note("Summary", r, 0, r, last, text)                # R51-01: live label clause
+            v = self.write_note("Summary", r, 0, r, last, text, fmt)          # R51-01: live label clause
             self.ws["Summary"].set_row(r, 12 * max(1, math.ceil(len(v) / 150)))
         if r == self.sr:
             self.sr += 1
 
-    def lab_note(self, shock=True):
-        """Section note with the section 4 labels that apply to every figure in the section [Phase 4, test 7]:
-        RESPONSE_LABEL, and SHOCK_LABEL for sections with probabilities or ranges (shown while the year-to-year
-        variation is illustrative; the Summary header row carries the live form)."""
+    def s_foot(self, text):
+        """[v0.6.7, N22] A footnote under a printed table: plain (not italic), merged across the scenario columns."""
+        self.s_note(text, fmt="foot")
+
+    def seg_label(self):
+        """The segment-share label that applies (assumed share, or counts allocated from state totals), or ""."""
+        segs = self.cfg["segments"]
+        if segs and segs[0]["share_source"] == "assumed":
+            return labels.SEGMENT_SHARE_LABEL
+        if segs and segs[0]["share_source"] == "client_counts":
+            return labels.SEGMENT_ALLOCATED_LABEL                                   # [v0.6.6, BR-8]
+        return ""
+
+    def labline_text(self, chances=True, segment=False, assumption=None):
+        """[v0.6.7, item 1] The label line of a printed page: RESPONSE_LABEL; with chances or likely ranges on the page,
+        the year-to-year variation label (live, R51-01) and the fixed-plan note; the segment-share label and
+        ASSUMPTION_LABEL where they apply (assumption None: live, while any scenario sets a yield shift or an
+        application lift on What-If; True: always, on the yield what-if)."""
         t = labels.RESPONSE_LABEL + "."
-        if shock:                                  # R51-01: a formula on the Summary label cell (live)
+        if chances:
+            t += self.shock_seg(" ") + " " + labels.FIXED_PLAN_NOTE
+        if segment and self.seg_label():
+            t += " " + self.seg_label() + "."
+        if assumption:
+            t += " " + labels.ASSUMPTION_LABEL + "."
+        elif assumption is None:
+            t += SEG_ASM
+        return t
+
+    def s_labline(self, text):
+        """[v0.6.7, item 1] The label line: one row under the section title, merged across the section, in the
+        render repeated with the table header on every page the section prints on."""
+        if not self.dry:
+            last = 1 + max(len(self.S), 6)
+            v = self.write_note("Summary", self.sr, 0, self.sr, last, text, "labline")
+            self.ws["Summary"].set_row(self.sr, 11 * max(1, math.ceil(len(v) * 1.08 / 165)) + 2)
+        self.sr += 1
+
+    def lab_note(self, shock=True):
+        """The note of a table below the print area (contract tables, working values): RESPONSE_LABEL, and the
+        variation label for tables with probabilities or ranges."""
+        t = labels.RESPONSE_LABEL + "."
+        if shock:                                  # R51-01: a formula on the Inputs label cell (live)
             t += self.shock_seg(" Chances and likely ranges: ")
         return t
 
-    def s_sec(self, title, note=None):
+    def s_sec(self, title, note=None, line=None):
+        """A section: a spacer row, the grey title row, then [v0.6.7, item 1] the label line (printed sections) or a
+        note (the tables below the print area)."""
         self.sr += 1
         self.s_txt(self.sr, 0, title, "sec")
         if not self.dry:                     # Phase 4.2: the grey fill runs across the section, not column A only
             for c in range(1, 2 + max(len(self.S), 6)):
                 self.ws["Summary"].write_blank(self.sr, c, None, self.f["sec"])
         self.sr += 1
+        if line:
+            self.s_labline(line)
         if note:
             self.s_note(note)
 
-    def s_scen_head(self, S, label="figure", case_label=""):
+    def s_scen_head(self, S, label="Figure", case_label=""):
         self.s_txt(self.sr, 0, label, "h")
         self.s_txt(self.sr, 1, case_label, "h")
         for j, s in enumerate(S):
@@ -1974,6 +2173,20 @@ class Book:
         if not self.dry:
             self.ws["Summary"].set_row(self.sr, 48)
         self.sr += 1
+        self.table_start = self.sr
+
+    def s_subhead(self, text, n):
+        """[v0.6.7, item 8] A sub-heading row inside a printed table, merged across the figure columns (no blank
+        figure cell is left in a client table)."""
+        if not self.dry:
+            self.ws["Summary"].merge_range(self.sr, 0, self.sr, 1 + n, text, self.f["hl"])
+            self.sum_maxc = max(self.sum_maxc, 1 + n)
+
+    def table_end(self, blocks=(), c1=None):
+        """[v0.6.7, N5] Register the rows written since the last header as one banded client table."""
+        rows = list(range(self.table_start, self.sr))
+        if rows:
+            self.tables.append((rows, 0, c1 if c1 is not None else 1 + len(self.S), list(blocks)))
 
     def cref(self, name, k, s, t=None):
         """Reference to a contract cell (registered in the dry pass)."""
@@ -1983,31 +2196,33 @@ class Book:
         """Sheet-qualified reference to a contract cell, for formulas on other sheets."""
         return ref("Summary", *self.cpos[(name, k, s, t)])
 
+    def data_line(self):
+        """[v0.6.7, R51-07] The data line: the seed of a synthetic build, or the entering classes of the client's cell
+        history; never a path or a file name."""
+        m = self.run.meta
+        if m.get("data_kind") == "synthetic":
+            return DD.lab("data_line_synthetic", seed=str(m.get("data_seed", "")))
+        return DD.lab("data_line_client", first=f"{min(self.cohorts)}", last=f"{max(self.cohorts)}")
+
     def sw_head(self):
+        """[v0.6.7, N20, N21, item 1] The title, the executive summary with the build and data line, the label line
+        and the legend for "--"."""
         bid = self.run.meta.get("build_id", "")
-        self.s_txt(0, 0, "Summary: scenario evaluator (scores the scenarios written on Levers; recommends nothing)",
-                   "title")
+        self.s_txt(0, 0, DD.lab("summary_title"), "title")
         mode_txt = (" Mode: Reproduce (yields and tuition from the Reproduce sheet while the Inputs mode is Reproduce)."
                     if self.repro else "")
-        self.s_note(f"Build {bid}; data: {self.run.meta.get('data_source', '')}.{mode_txt} Figures are the middle "
-                    f"case unless a row says otherwise. {labels.RANGE_OUTCOME}: {labels.RANGE_OUTCOME_NOTE}. "
-                    f"{labels.RANGE_CASES}: {labels.RANGE_CASES_NOTE}; their rows read 'if admitted students respond "
-                    "less (more) to aid'. The two kinds are never combined. Definitions and notes on method follow "
-                    "the tables.", r=1)
-        r = 2
-        sh = self.shock_txt if self.shock_on else ""
-        self.s_txt(r, 0, labels.RESPONSE_LABEL, "hl")
-        if not self.dry:                     # Phase 4.2: merged across the scenario columns, so the label is not cut
-            self.ws["Summary"].merge_range(r, 2, r, 1 + max(len(self.S), 6), "", self.f["t"])
-        self.s_fx(r, 2, self.shock_x(), sh, "t")
-        assert (r, 2) == SHOCK_CELL
-        self.sr = 3
+        self.s_note(DD.lab("summary_exec", build=bid, data=f"{self.data_line()}.{mode_txt}"), r=1, fmt="tw")
+        self.sr = 2
+        self.s_labline(self.labline_text())
+        self.s_txt(self.sr, 0, labels.DASH_LEGEND, "foot")
+        self.sr += 1
 
     # ---- row queue (CP-3): rows are queued with their dictionary id and written sorted by tier and order ----------
 
     def add(self, rid, write, inst=0, **kw):
-        """Queue a row of the current section: write(label) writes it at self.sr. kw fills the label's template."""
-        self.queue.append((rid, inst, DD.label(rid, **kw), write))
+        """Queue a row of the current section: write(label) writes it at self.sr. kw fills the label's template; the
+        label keeps its bold markup (spec 0E item 3), which the writers render as rich text."""
+        self.queue.append((rid, inst, DD.mlabel(rid, **kw), write, kw))
 
     def row_tier(self, rid, inst=0):
         """The tier of a row instance. [v0.6.6, BR-2] Of the LSAT targets, the first median and the 25th percentile
@@ -2022,49 +2237,100 @@ class Book:
             return "headline" if inst == first25 else "standard"
         return t
 
-    def row_sort_key(self, rid, inst=0):
-        return (DD.TIER_RANK.get(self.row_tier(rid, inst), 9), DD.order(rid), inst)
+    def row_sort_key(self, rid, inst=0, sec=None):
+        """Headline rows first, then standard, each in dictionary order. [v0.6.7, N33] Section D prints in dictionary
+        order alone (its goal chance, a headline row, follows the likely range and the goal)."""
+        tier = 0 if sec == "D" else DD.TIER_RANK.get(self.row_tier(rid, inst), 9)
+        return (tier, DD.order(rid), inst)
 
     def flush(self, sec):
         """Write the queued rows: headline, then standard, in dictionary order; technical rows wait for section H."""
-        for rid, inst, lab, write in sorted(self.queue, key=lambda x: self.row_sort_key(x[0], x[1])):
+        for rid, inst, lab, write, kw in sorted(self.queue, key=lambda x: self.row_sort_key(x[0], x[1], sec)):
             if DD.tier(rid) == "technical" and sec != "H":
-                self.h_rows.append((sec, rid, inst, lab, write))
+                self.h_rows.append((sec, rid, inst, lab, write, kw))
                 continue
-            self._emit(sec, rid, inst, lab, write)
+            self._emit(sec, rid, inst, lab, write, kw)
         self.queue = []
+        self.table_end()
 
-    def _emit(self, sec, rid, inst, lab, write):
+    def _emit(self, sec, rid, inst, lab, write, kw=None):
         self._cur = (rid, inst)
-        self.printed.append((sec, rid, lab))
+        self.printed.append((sec, rid, lab, kw or {}))
         write(lab)
         if (rid, inst) in self.srow:
-            self.srow[(rid, inst)] = self.srow[(rid, inst)][:3] + (lab,)
+            self.srow[(rid, inst)] = self.srow[(rid, inst)][:3] + (lab, kw or {})
         self._cur = None
 
-    def q_cref(self, rid, name, fmt, k="middle", ti=None, inst=0, **kw):
+    # ---- display rules [v0.6.7, item 3]: an intentional blank prints labels.DASH ("--") ------------------------------
+
+    DASH_RE = re.compile(r'(?<=,)""(?=[,)])')
+
+    @classmethod
+    def dash_f(cls, f):
+        """A generated display formula whose blank results (an IF returning "") read labels.DASH."""
+        if f.strip() == '""':
+            return xs(labels.DASH)
+        return cls.DASH_RE.sub(lambda m: xs(labels.DASH), f)
+
+    @staticmethod
+    def dash_v(v):
+        return labels.DASH if v is None or (isinstance(v, str) and v == "") else v
+
+    @staticmethod
+    def dash_ref(c):
+        """A display copy of cell (or expression) c: labels.DASH where c is blank."""
+        return f'IF({c}="",{xs(labels.DASH)},{c})'
+
+    def guarded(self, f, v, s, guard):
+        """A display cell under a row guard: guard(s) -> (Excel condition, its value at build); where it holds the cell
+        reads labels.DASH."""
+        if guard is None or self.dry:
+            return f, v
+        gx, gv = guard(s)
+        return f"IF({gx},{xs(labels.DASH)},{f})", (labels.DASH if gv else v)
+
+    def range_guard(self, s):
+        """[v0.6.7, PD11-02] The scenario's acceptable range is flagged on Checks (config.check_class_range, live):
+        the chances that read the range print labels.DASH."""
+        RLO, RHI = self.LV(s, "class_range_lo"), self.LV(s, "class_range_hi")
+        CAP, TGT = self.LV(s, "class_cap"), self.LV(s, "class_target")
+        slo, shi = self.inp_list["supported_range"]
+        sc = self.run.scen(s)
+        x = f"({RLO}>{RHI})+({RLO}<{slo})+({RHI}>{shi})+({RHI}>{CAP})+({TGT}<{RLO})+({TGT}>{RHI})>0"
+        v = check_class_range(self.cfg, *scenario_class_range(self.cfg, sc), sc.class_target, sc.class_cap) != "OK"
+        return x, v
+
+    def no_incentive_guard(self, s):
+        """[v0.6.7, item 4 E] No incentive in the scenario (bonus 0 or blank): section E prints labels.DASH."""
+        b = self.run.scen(s).bonus_usd
+        return f"{self.LV(s, 'bonus_usd')}<=0", not (b is not None and b > 0)
+
+    def comparison_guard(self, s):
+        """[v0.6.7, item 4 E] No incentive, or the scenario differs from its parent in more than the incentive: the
+        comparison rows print labels.DASH."""
+        nx, nv = self.no_incentive_guard(s)
+        vc = self.cref("incentive_valid", "middle", s)
+        return (f"({nx})+({vc}<>{xs(labels.INCENTIVE_VALID)})>0",
+                nv or self.pv("incentive_valid", "middle", s) != labels.INCENTIVE_VALID)
+
+    def q_cref(self, rid, name, fmt, k="middle", ti=None, inst=0, guard=None, **kw):
         """Queue a row reading contract figure `name` (threshold index ti); kw fills the label's template."""
-        self.add(rid, lambda lab: self._cref_row(self.Sn, lab, "", name, fmt, k, ti), inst, **kw)
+        self.add(rid, lambda lab: self._cref_row(self.Sn, lab, "", name, fmt, k, ti, guard), inst, **kw)
 
-    def q_direct(self, rid, name, fmt, k="middle", ti=None, inst=0, **kw):
-        self.add(rid, lambda lab: self._direct_row(self.Sn, lab, "", name, fmt, k, ti), inst, **kw)
+    def q_direct(self, rid, name, fmt, k="middle", ti=None, inst=0, guard=None, **kw):
+        self.add(rid, lambda lab: self._direct_row(self.Sn, lab, "", name, fmt, k, ti, guard), inst, **kw)
 
-    def q_row(self, rid, gen, fmt, held=False, merge=True, inst=0, **kw):
-        self.add(rid, lambda lab: self._row(self.Sn, lab, "", gen, fmt, held, merge), inst, **kw)
+    def q_row(self, rid, gen, fmt, held=False, merge=True, inst=0, guard=None, ref=False, **kw):
+        self.add(rid, lambda lab: self._row(self.Sn, lab, "", gen, fmt, held, merge, guard, ref=ref), inst, **kw)
 
-    def q_case(self, rid, name, fmt, k, ti=None, inst=0, **kw):
+    def q_case(self, rid, name, fmt, k, ti=None, inst=0, guard=None, **kw):
         """A Low or High price-response row (CP-2: 'if admitted students respond less (more) to aid')."""
-        def write(lab):
-            self.s_label(self.sr, lab)
-            if self._held(name, ti):
-                self.s_hold_cells(self.sr, 2, len(self.Sn))
-            else:
-                for j, s in enumerate(self.Sn):
-                    if not self.dry:
-                        self.s_fx(self.sr, 2 + j, self.cref(name, k, s, ti), self.pv(name, k, s, ti), fmt)
-            self._mark(fmt, self._held(name, ti))
-            self.sr += 1
-        self.add(rid, write, inst, **kw)
+        def gen(s):
+            if self.dry:
+                return "0", 0
+            return self.cref(name, k, s, ti), self.pv(name, k, s, ti)
+        self.add(rid, lambda lab: self._row(self.Sn, lab, "", gen, fmt, self._held(name, ti), True, guard, ref=True),
+                 inst, **kw)
 
     def q_selected(self, rid, nm, fmt, ti=None, **kw):
         """A row of the case chosen on Inputs (technical; section H)."""
@@ -2082,7 +2348,8 @@ class Book:
                         continue
                     base_row, col = self.cpos[(nm, "low", s, ti)]
                     rr = rng("Summary", base_row, col, base_row + 2, col)
-                    self.s_fx(self.sr, 2 + j, f"INDEX({rr},{sel})", self.pv(nm, "middle", s, ti), fmt)
+                    self.s_fx(self.sr, 2 + j, self.dash_ref(f"INDEX({rr},{sel})"),
+                              self.dash_v(self.pv(nm, "middle", s, ti)), fmt)
             self._mark(fmt, held)
             self.sr += 1
         self.add(rid, write, 0, **kw)
@@ -2099,10 +2366,12 @@ class Book:
         self.ws["Summary"].set_row(r, self.row_h[r])
 
     def s_label(self, r, label, fmt="lw"):
-        """Column-A label, wrapped within column A (46 wide) with a row height that fits it (R4-02)."""
+        """Column-A label, wrapped within column A (46 wide) with a row height that fits it (R4-02); bold markup in the
+        label prints as rich text ([v0.6.7, N12])."""
         self.s_txt(r, 0, label, fmt)
-        if label and len(label) > LABEL_CHARS:
-            self.s_height(r, 12 * math.ceil(len(label) / LABEL_CHARS))
+        n = len(DD.plain(label)) if label else 0
+        if n > LABEL_CHARS:
+            self.s_height(r, 12 * math.ceil(n / LABEL_CHARS))
 
     def s_hold_cells(self, r, c0, n, merge=True):
         """R4-06: labels.HOLD_POSITION in place of the figures in columns c0 .. c0 + n - 1: one merged cell for a
@@ -2110,6 +2379,8 @@ class Book:
         if self.dry or n <= 0:
             return
         ws = self.ws["Summary"]
+        for c in range(c0, c0 + n):
+            self.held_text[(r, c)] = labels.HOLD_POSITION
         if merge and n > 1:
             ws.merge_range(r, c0, r, c0 + n - 1, labels.HOLD_POSITION, self.f["hold"])
             per_line = int(SCEN_CHARS * n)
@@ -2119,9 +2390,10 @@ class Book:
             per_line = int(SCEN_CHARS)
         self.s_height(r, 12 * math.ceil(len(labels.HOLD_POSITION) * 1.1 / per_line))
 
-    def _row(self, S, label, unit, gen, fmt, held=False, merge=True):
+    def _row(self, S, label, unit, gen, fmt, held=False, merge=True, guard=None, ref=False):
         """One Summary row across scenarios. gen(s) -> (formula, value). held (R4-06): the scenario columns carry
-        labels.HOLD_POSITION instead of the figures (merged unless the row is a contract range)."""
+        labels.HOLD_POSITION instead of the figures (merged unless the row is a contract range). [v0.6.7, item 3] A
+        blank figure prints labels.DASH (ref: gen returns a cell reference); guard(s) blanks a cell by rule."""
         self.s_label(self.sr, label)
         if unit:
             self.s_txt(self.sr, 1, unit)
@@ -2130,6 +2402,9 @@ class Book:
         else:
             for j, s in enumerate(S):
                 f, v = gen(s)
+                if not self.dry:
+                    f = self.dash_ref(f) if ref else self.dash_f(f)
+                    f, v = self.guarded(f, self.dash_v(v), s, guard)
                 self.s_fx(self.sr, 2 + j, f, v, fmt)
         self._mark(fmt, held)
         self.sr += 1
@@ -2141,29 +2416,24 @@ class Book:
         meas = self.targets[t][0] if (name in K.MEDIAN_NAMES and t is not None) else None
         return K.is_held(self.cfg, name, tv, meas)
 
-    def _cref_row(self, S, label, unit, name, fmt, k="middle", t=None):
+    def _cref_row(self, S, label, unit, name, fmt, k="middle", t=None, guard=None):
         def gen(s):
             if self.dry:
                 return "0", 0
             return self.cref(name, k, s, t), self.pv(name, k, s, t)
-        self._row(S, label, unit, gen, fmt, held=self._held(name, t))
+        self._row(S, label, unit, gen, fmt, held=self._held(name, t), guard=guard, ref=True)
 
-    def _direct_row(self, S, label, unit, name, fmt, k="middle", t=None):
+    def _direct_row(self, S, label, unit, name, fmt, k="middle", t=None, guard=None):
         self._row(S, label, unit, lambda s: (self.fm(name, k, s, t), self.pv(name, k, s, t)), fmt,
-                  held=self._held(name, t))
+                  held=self._held(name, t), guard=guard)
 
     def _lv(self, f):
         return lambda s: (self.LV(s, f), _clean(getattr(self.run.scen(s), f)))
 
-    def range_kw(self):
-        """[PD-1.1, C2] Label placeholders for the acceptable class range: {range} ("lo to hi") and {floor} ("lo")
-        when every scenario has the same range at build (then the text is as before C2), else RANGE_PER_SCENARIO;
-        each scenario's own range prints in section A (and on Levers)."""
-        rs = {scenario_class_range(self.cfg, s) for s in self.S}
-        if len(rs) == 1:
-            lo, hi = rs.pop()
-            return {"range": f"{lo:g} to {hi:g}", "floor": f"{lo:g}"}
-        return {"range": labels.RANGE_PER_SCENARIO, "floor": labels.RANGE_PER_SCENARIO}
+    def score_name(self):
+        """[v0.6.7, item 4 C] The score measure as printed: "{measure} score" (the measure "score" alone stays)."""
+        m = self.cfg["score"]["measure"]
+        return m if m.strip().lower() == "score" else f"{m} score"
 
     def seg_title(self):
         segs = self.cfg["segments"]
@@ -2173,30 +2443,30 @@ class Book:
                   "F": "sec_title_F", "G": "sec_title_G", "H": "sec_title_H"}
 
     def sec_title(self, letter):
-        return DD.lab(self.SEC_TITLES[letter], measure=self.cfg["score"]["measure"], segment=self.seg_title())
+        return DD.lab(self.SEC_TITLES[letter], measure=self.score_name(), segment=self.seg_title())
 
     # ---- sections ------------------------------------------------------------------------------------------------
 
     def sec_A(self, S):
+        """Section A prints on the header's page and shares its label line (the render's first section)."""
         self.Sn = S
-        self.s_sec(self.sec_title("A"), self.lab_note())
+        self.s_sec(self.sec_title("A"))
         self.s_scen_head(S)
 
         def parent(lab):
             # parent names wrap within the scenario column (Phase 4 render review); the row fits the longest name
-            self._row(S, lab, "", lambda s: (f'"{self.run.parents[s].name}"' if self.run.parents[s] else '"(none)"',
-                                             self.run.parents[s].name if self.run.parents[s] else "(none)"), "tw")
+            self._row(S, lab, "", lambda s: (xs(self.run.parents[s].name) if self.run.parents[s] else xs(labels.DASH),
+                                             self.run.parents[s].name if self.run.parents[s] else labels.DASH), "tw")
             if not self.dry:
                 longest = max([len(p.name) for p in self.run.parents.values() if p] + [6])
                 self.ws["Summary"].set_row(self.sr - 1, 12 * max(1, math.ceil(longest / 15)))
-                self.txt("Summary", self.sr - 1, 0, lab, "tw")
         self.add("IN-090", parent)
         self.q_cref("OUT-008", "class_mean", "n1")
         self.q_cref("OUT-009", "class_lo90", "n1")
         self.q_cref("OUT-010", "class_hi90", "n1")
         self.q_cref("OUT-011", "p_class_over_cap", "prob")
-        self.q_cref("OUT-012", "p_class_in_band", "prob", **self.range_kw())                  # [v0.6.6, BR-1; C2]
-        self.q_cref(DD.rid("p_class_below_range"), "p_class_below_range", "prob", **self.range_kw())   # [N7; C2]
+        self.q_cref("OUT-012", "p_class_in_band", "prob", guard=self.range_guard)          # [v0.6.6, BR-1; PD11-02]
+        self.q_cref(DD.rid("p_class_below_range"), "p_class_below_range", "prob", guard=self.range_guard)
         self.q_cref(DD.rid("admit_rate_projected"), "admit_rate_projected", "pct1")           # [v0.6.6, BR-6]
         self.q_row("IN-098", self._lv("class_target"), "n0")
         self.q_row("IN-099", self._lv("class_cap"), "n0")
@@ -2212,7 +2482,7 @@ class Book:
 
     def sec_B(self, S):
         cfg = self.cfg
-        self.s_sec(self.sec_title("B"), self.lab_note())
+        self.s_sec(self.sec_title("B"), line=self.labline_text())
         self.s_scen_head(S)
         self.q_row(DD.rid("tuition_echo"), lambda s: (self.LH("middle", s, "T"), self.run.lcs[s]["middle"].tuition),
                    "usd")
@@ -2224,11 +2494,18 @@ class Book:
         self.q_direct("OUT-039", "ntr_lo90", "usd")
         self.q_direct("OUT-040", "ntr_hi90", "usd")
         # R4-12: the target itself and the effective entering target the probability reads; [v0.6.6, BR-4] the effective
-        # target is per scenario (continuing revenue moves with the scenario's tuition under all_jd)
+        # target is per scenario (continuing revenue moves with the scenario's tuition under all_jd); [v0.6.7] no
+        # target prints labels.DASH
         tgt = cfg.get("ntr_target")
-        self.q_row("OUT-041", lambda s: ('IF(in_ntr_target="","none",in_ntr_target)',
-                                         "none" if tgt is None else tgt), "usd")
-        self.q_direct("OUT-042", "ntr_target_effective", "usd")
+        self.q_row("OUT-041", lambda s: ('IF(in_ntr_target="","",in_ntr_target)', tgt), "usd")
+
+        def eff(s):
+            if self.dry:
+                return "0", 0
+            v = self.pv("ntr_target_effective", "middle", s)
+            return (self.fm("ntr_target_effective", "middle", s).replace('"none"', xs(labels.DASH)),
+                    labels.DASH if v == "none" else v)
+        self.q_row("OUT-042", eff, "usd")
         self.q_cref("OUT-043", "p_ntr_y1_ge_target", "prob")
         self.q_cref(DD.rid("ntr_gap_to_goal"), "ntr_gap_to_goal", "usd")                     # [v0.6.6, N9]
         # [v0.6.3, BM-4] JD revenue goal; R4-12, P5-2: labels.NOT_USED (one line per row) under the entering-class
@@ -2246,16 +2523,17 @@ class Book:
             if self.dry:
                 return "0", 0
             v = self.pv("p_jd_ntr_ge_goal", "middle", s)
-            return (f'IF(in_ntr_goal_basis="all_jd",{self.cref("p_jd_ntr_ge_goal", "middle", s)},{NU})',
+            return (f'IF(in_ntr_goal_basis="all_jd",{self.dash_ref(self.cref("p_jd_ntr_ge_goal", "middle", s))},{NU})',
                     v if all_jd else labels.NOT_USED)
         self.q_row("OUT-046", pjd, "prob")
         self.q_cref("OUT-047", "discount_entering_y1", "pct1")
+
         def ntr_change(s):                                              # [v0.6.5, P5-1] scenario minus Baseline
             if self.dry:
                 return "0", 0
             return self.cref("ntr_change_vs_baseline", "middle", s), self.vals["ntr_change_vs_baseline"][s]
         self.q_row("OUT-049", ntr_change, "usd")
-        self.q_row("IN-111", self._lv("discount_target"), "pct1")
+        self.q_row("IN-111", self._lv("discount_target"), "pct1", ref=True)
 
         def dmargin(s):
             if self.dry:
@@ -2272,17 +2550,26 @@ class Book:
         self.flush("B")
 
     def _tkw(self, ti):
-        """Template fields of median target ti: the measure (score measure or GPA) and the threshold."""
+        """Template fields of median target ti: the measure (score name or GPA) and the threshold."""
         m, t = self.targets[ti]
-        return {"measure": "GPA" if m == "gpa" else self.cfg["score"]["measure"], "t": f"{t:g}"}
+        return {"measure": "GPA" if m == "gpa" else self.score_name(), "t": f"{t:g}"}
+
+    @staticmethod
+    def band_words(lows, b):
+        """[v0.6.7, N30] A score band by its lower bound b: "b-u" (u the next bound minus one), the top band "b or
+        higher", the lowest (lower bound 0 or less) "below {next}"."""
+        lows = sorted(lows)
+        k = lows.index(b)
+        if k == len(lows) - 1:
+            return f"{b:g} or higher"
+        if k == 0 and b <= 0:
+            return f"below {lows[1]:g}"
+        return f"{b:g}-{lows[k + 1] - 1:g}"
 
     def sec_C(self, S):
         cfg = self.cfg
-        meas = cfg["score"]["measure"]
-        self.s_sec(self.sec_title("C"), self.lab_note() + f" Tie rule: a median or percentile target "
-                   f"{labels.PCT_TIE_RULE}. The median cushion is students at or above the target minus students "
-                   f"below it (one swap moves it by two); a percentile cushion counts swaps "
-                   f"({labels.PCT_MARGIN_UNIT}). {labels.GPA_PCT_NOTE}")
+        meas = self.score_name()
+        self.s_sec(self.sec_title("C"), line=self.labline_text())
         self.s_scen_head(S)
         for ti in range(len(self.targets)):
             kw = self._tkw(ti)
@@ -2306,7 +2593,7 @@ class Book:
         for ti, (q, t) in enumerate(self.ptargets):
             if q == 0.5:
                 continue
-            kw = {"ordinal": ordinal(q), "measure": meas, "t": f"{t:g}"}
+            kw = {"ordinal": ordinal(q), "measure": meas, "t": f"{t:g}", "q": ordinal(q)}
             self.q_cref("OUT-023", "p_pct_q_t", "prob", ti=ti, inst=ti, **kw)
             self.q_cref("OUT-022", "margin_q_t", "n1", ti=ti, inst=ti, **kw)
             self.q_cref("OUT-024", "p_pct_q_t_rho05", "prob", ti=ti, inst=ti, **kw)
@@ -2330,13 +2617,13 @@ class Book:
 
             def gen_t(s, q=q, qi=qi):
                 t = self.vals["pct_band"][s][q]
-                v = "" if t is None else L._range_text(lows, lows.index(t), lows.index(t), lambda x: f"{x:g}")
+                v = "" if t is None else self.band_words(lows, t)
                 br = self.srow_dry.get(("OUT-027", qi), (0,))[0]
                 c = a1(br, 2 + S.index(s))
                 k = f"MATCH({c},in_score_bands,0)"
                 lo0 = min(lows)
-                f = (f'IF({c}="","",IF({k}=1,{c}&"+",IF(({c}={lo0:g})*({c}<=0)=1,"below "&INDEX(in_score_bands,{k}-1),'
-                     f'{c}&" to below "&INDEX(in_score_bands,{k}-1))))')
+                f = (f'IF(({c}="")+({c}="{labels.DASH}")>0,"",IF({k}=1,{c}&" or higher",IF(({c}={lo0:g})*({c}<=0)=1,'
+                     f'"below "&INDEX(in_score_bands,{k}-1),{c}&"-"&(INDEX(in_score_bands,{k}-1)-1))))')
                 return f, v
             self.q_row("OUT-028", gen_t, "t", held=self._held("pct_band_q"), inst=qi, measure=meas,
                        ordinal=ordinal(q))
@@ -2344,16 +2631,15 @@ class Book:
 
     def sec_D(self, S):
         cfg = self.cfg
-        seg_lab = ""
-        if cfg["segments"] and cfg["segments"][0]["share_source"] == "assumed":
-            seg_lab = labels.SEGMENT_SHARE_LABEL + ". "
-        elif cfg["segments"] and cfg["segments"][0]["share_source"] == "client_counts":
-            seg_lab = labels.SEGMENT_ALLOCATED_LABEL + ". "                      # [v0.6.6, BR-8]
-        self.s_sec(self.sec_title("D"), seg_lab + self.lab_note() + " The chance the segment goal is met uses a "
-                   "normal approximation; the exact calculation, made when the workbook was built, is in section H.")
+        self.s_sec(self.sec_title("D"), line=self.labline_text(segment=True))
         self.s_scen_head(S)
-        self.q_row("OUT-052", lambda s: (self.LH("middle", s, "seg"), L.active_segment(cfg, self.run.scen(s)) or ""),
-                   "t")
+        members = {sg["name"]: sg["members_label"] for sg in cfg["segments"]}
+
+        def seg_members(s):
+            sg = self.LH("middle", s, "seg")
+            act = L.active_segment(cfg, self.run.scen(s)) or ""
+            return (f'IF({sg}="","",INDEX(in_seg_members,MATCH({sg},in_seg_names,0)))', members.get(act, ""))
+        self.q_row("OUT-052", seg_members, "tw")                                         # [v0.6.7, N33]
         self.q_direct("OUT-053", "segment_apps", "n1")
         self.q_direct("OUT-054", "segment_admits", "n1")
         self.q_cref("OUT-055", "segment_enrolled", "n1")
@@ -2404,14 +2690,13 @@ class Book:
         self.flush("D")
 
     def sec_E(self, S):
-        self.s_sec(self.sec_title("E"), labels.RESPONSE_LABEL + ". The figures are what the assumed response "
-                   "implies, not estimates of what an incentive causes. Each scenario is compared with the scenario "
-                   "it is built from; Baseline has none.")
+        self.s_sec(self.sec_title("E"), line=self.labline_text(chances=False))
         self.s_scen_head(S)
-        self.q_cref(DD.rid("incentive_cost_e"), "incentive_cost", "usd")
-        self.q_cref("OUT-065", "incentive_paid_anyway", "usd")
-        self.q_cref("OUT-066", "incentive_paid_anyway_share", "pct1")
-        self.q_cref("OUT-067", "additional_enrollees", "n1")
+        nob, cmp_ = self.no_incentive_guard, self.comparison_guard
+        self.q_cref(DD.rid("incentive_cost_e"), "incentive_cost", "usd", guard=nob)
+        self.q_cref("OUT-065", "incentive_paid_anyway", "usd", guard=cmp_)
+        self.q_cref("OUT-066", "incentive_paid_anyway_share", "pct1", guard=cmp_)
+        self.q_cref("OUT-067", "additional_enrollees", "n1", guard=cmp_)
         # [v0.6.6, N34] the same three figures if admitted students respond less (more) to aid
         for nm, fmt, rows_ in (("additional_enrollees", "n1", ("additional_enrollees_low", "additional_enrollees_high")),
                                ("incentive_paid_anyway", "usd", ("incentive_paid_anyway_low",
@@ -2419,18 +2704,39 @@ class Book:
                                ("incentive_paid_anyway_share", "pct1", ("incentive_paid_anyway_share_low",
                                                                         "incentive_paid_anyway_share_high"))):
             for k, rn in zip(("low", "high"), rows_):
-                self.q_case(DD.rid(rn), nm, fmt, k)
-        self.q_direct("OUT-068", "merit_change", "usd")
-        self.q_direct("OUT-069", "ntr_change", "usd")
-        self.q_cref("OUT-070", "aid_per_additional", "usd")
-        self.q_direct("OUT-071", "aid_per_additional_kind", "t")
-        self.q_cref("OUT-072", "ntr_per_additional", "usd")
-        self.q_direct("OUT-073", "incentive_cells", "int")
-        self.q_cref("OUT-074", "incentive_valid", "t")
+                self.q_case(DD.rid(rn), nm, fmt, k, guard=cmp_)
+        self.q_direct("OUT-068", "merit_change", "usd", guard=cmp_)
+        self.q_direct("OUT-069", "ntr_change", "usd", guard=cmp_)
+        UH = xs(labels.UNDER_HALF)
+
+        def per_add(s):
+            # [v0.6.7, item 4 E] under half a student: "more than $X", X twice the change in aid (the aid per
+            # additional enrollee exceeds it)
+            if self.dry:
+                return "0", 0
+            c = self.cref("aid_per_additional", "middle", s)
+            v = self.pv("aid_per_additional", "middle", s)
+            mc = self.fm("merit_change", "middle", s)
+            more = NAR.template_formula(labels.MORE_THAN, {"x": f'"$"&TEXT(2*MAX(({mc}),-({mc})),"#,##0")'})
+            if v == labels.UNDER_HALF:
+                v = labels.MORE_THAN.format(x=f"${labels.xl(2 * abs(self.pv('merit_change', 'middle', s))):,.0f}")
+            return f"IF({c}={UH},{more},{self.dash_ref(c)})", v
+        self.q_row("OUT-070", per_add, "usd", guard=cmp_)
+        self.q_direct("OUT-071", "aid_per_additional_kind", "t", guard=cmp_)
+
+        def ntr_add(s):
+            if self.dry:
+                return "0", 0
+            c = self.cref("ntr_per_additional", "middle", s)
+            v = self.pv("ntr_per_additional", "middle", s)
+            return (f'IF({c}={UH},"",{c})', None if v == labels.UNDER_HALF else v)
+        self.q_row("OUT-072", ntr_add, "usd", guard=cmp_)
+        self.q_direct("OUT-073", "incentive_cells", "int", guard=nob, measure=self.cfg["score"]["measure"])
+        self.q_cref("OUT-074", "incentive_valid", "t", guard=nob)
         b0 = self.S[0].name
 
         def implied(s):
-            # [v0.6.2, Q-8d] scenario input bonus_pool_usd (Levers)
+            # [v0.6.2, Q-8d] scenario input bonus_pool_usd (What-If)
             sc = self.run.scen(s)
             pool = sc.bonus_pool_usd
             v = None if pool is None else L.bonus_implied_by_pool(pool, self.run.lcs[b0]["middle"], sc)
@@ -2446,7 +2752,7 @@ class Book:
         columns (contract.held_strip_col) carry labels.HOLD_POSITION in every cell."""
         cols = K.strip_columns(self.cfg)[which]
         held = {i for i, c in enumerate(cols) if self.hold and K.held_strip_col(c)}
-        self.s_txt(self.sr, 0, "scenario", "h")
+        self.s_txt(self.sr, 0, "Scenario", "h")
         self.s_txt(self.sr, 1, keycol_label, "h")
         for c, h in enumerate(colheads):
             self.s_txt(self.sr, 2 + c, h, "h")
@@ -2471,26 +2777,168 @@ class Book:
                 idx += 1
                 self.sr += 1
         self.strip_pos[which] = (r0, self.sr - 1, len(grid_refs))
+        self.smeta[which] = {"key": keycol_label, "key_fmt": key_fmt, "heads": list(colheads), "fmts": list(fmts),
+                             "r0": r0, "ng": len(grid_refs), "held": held}
         return r0, self.sr - 1
 
     def f_title(self, rid, **kw):
-        """A section F block title: 'F. ' and the block's dictionary label (each block is its own printed section,
-        so the render lays out and repeats each table's own header; CP-3)."""
+        """The title of a contract what-if table below the print area ([v0.6.7]: section F prints display copies)."""
+        return "Interface contract table: " + DD.label(rid, **kw)
+
+    def f_print(self, rid, **kw):
+        """A printed section F block title: 'F. ' and the block's dictionary label (each block is its own printed
+        section, so the render lays out and repeats each table's own header; CP-3)."""
         lab = DD.label(rid, **kw)
-        self.printed.append(("F", rid, lab))
+        self.printed.append(("F", rid, lab, kw))
         return "F. " + lab
 
     def head(self, rid, sec="F", **kw):
-        """A table column heading from the dictionary, recorded for Definitions."""
-        lab = DD.label(rid, **kw)
-        self.printed.append((sec, rid, lab))
+        """A table column heading from the dictionary: a Lab (the text, with its row id and template fields), recorded
+        for Definitions when it prints."""
+        lab = Lab(DD.label(rid, **kw))
+        lab.rid, lab.kw = rid, kw
+        if not self.no_print_reg:
+            self.printed.append((sec, rid, lab, kw))
         return lab
 
+    STRIP_GRID = {"tuition_whatif": "tuition_grid", "yield_strip": "yield_shift_grid", "pool_strip": "pool_grid",
+                  "class_table": "class_what_if"}
+
     def sec_F(self, S):
-        self.sw_tuition(S)
-        self.sw_yield(S)
-        self.sw_pool(S)
-        self.sw_class_table(S)
+        """[v0.6.7, item 4 F] The what-if tables print as display copies of the contract tables, which are written
+        below the print area (their named ranges unchanged): a blank prints labels.DASH; the class-size table leaves
+        out the expected class and the status (a row trimming cannot reach prints labels.DASH, with one footnote) and
+        prints the band-cut columns with a cut somewhere in the build (Checks flags an edit that makes another
+        non-zero)."""
+        cfg = self.cfg
+        ln = self.labline_text()
+        cols = K.strip_columns(cfg)
+        self.f_display(S, "tuition_whatif", "OUT-076", self.labline_text(chances=False), foot=labels.STICKER_LABEL
+                       + " Awards are recomputed at each tuition under the scenario's award rule.")
+        self.sw_net_lines(S)
+        yc = cols["yield_strip"]
+        rg = {yc.index("p_class_below_range"), yc.index("p_class_in_band")}
+        self.f_display(S, "yield_strip", "OUT-087", self.labline_text(assumption=True),
+                       guard=lambda s, gi, c: self.range_guard(s) if c in rg else None,
+                       foot="The table ignores the yield floor and cap; Checks counts the groups where a bound would "
+                            "bind at the largest change.")
+        self.sw_yield_be(S)
+        pc = cols["pool_strip"]
+        pth = format(cfg["score"]["pool_threshold"], "g")
+        meas = self.score_name()
+        self.f_display(S, "pool_strip", "OUT-099", ln, growth=True,
+                       guard=lambda s, gi, c: self.range_guard(s) if c == pc.index("p_class_below_range") else None,
+                       foot=f"The application multiple applies to applications at {meas} {pth} or higher "
+                            f"({labels.POOL_STRIP_LABEL}); every other lever stays as the scenario sets it. Growth to "
+                            f"date (complete applications at {meas} {pth} or higher against the same week of the prior "
+                            f"cycle; {labels.POOL_YTD_LABEL}) marks the row nearest 1 + growth "
+                            f"({labels.POOL_YTD_TIE}).")
+        self.sw_pool_be(S)
+        if self.repro:
+            self.s_sec(self.f_print("OUT-115"), line=self.labline_text(chances=False, assumption=False))
+            self.s_foot("Live mode only: a reproduce build has no Trim sheet, because the shrink path does not settle "
+                        "integer admits in the workbook. Build in live mode for the class-size table.")
+            return
+        cc = cols["class_table"]
+        st_c = cc.index("status")
+        keep = [i for i, c in enumerate(cc) if c not in ("class_mean", "status")
+                and not (c.startswith("cut_") and not self.band_cut_in_build(c))]
+        self.ct_hidden = [i for i, c in enumerate(cc) if c.startswith("cut_") and i not in keep]
+        brc = cc.index("p_class_below_range")
+        st_v = {}
+        if not self.dry:
+            per = {}
+            for rs, _, vv in K.strip_rows(self.run, self.vals, "class_table"):
+                per.setdefault(rs, []).append(vv[st_c])
+            st_v = {(rs, gi): v for rs, lst in per.items() for gi, v in enumerate(lst)}
+
+        def ct_guard(s, gi, c):
+            meta = self.smeta_dry["class_table"]
+            st = a1(meta["r0"] + S.index(s) * meta["ng"] + gi, 2 + st_c)
+            x = f"({st}<>{xs(labels.CT_OK)})*({st}<>{xs(labels.CT_NOT_APPLICABLE)})=1"
+            v = st_v[(s, gi)] not in (labels.CT_OK, labels.CT_NOT_APPLICABLE)
+            if c == brc:
+                rx, rv = self.range_guard(s)
+                return f"({x})+({rx})>0", v or rv
+            return x, v
+        self.f_display(S, "class_table", "OUT-115", ln, keep=keep, guard=ct_guard,
+                       foot=labels.CT_FOOTNOTE + " Trimming lowers admit rates (Trim sheet); yield stays the same when "
+                       "admit rates change. " + labels.POLICY_UNSCORED_TRIMMED_FIRST)
+
+    def band_cut_in_build(self, col):
+        """Does class-table column col (cut_{band}) have a cut somewhere in the build (any scenario, any row)?"""
+        cc = K.strip_columns(self.cfg)["class_table"]
+        i = cc.index(col)
+        return any(isinstance(vv[i], (int, float)) and abs(vv[i]) > 1e-9
+                   for _, _, vv in K.strip_rows(self.run, self.vals, "class_table"))
+
+    def copy_cell(self, r, c, src, fmt, g=None):
+        """A display copy of Summary cell src (row, col), written below the print area: labels.DASH where it is blank
+        or where the guard g (Excel condition, value at build) holds; its cached value is resolved later."""
+        if self.dry:
+            return
+        f = self.dash_ref(a1(*src))
+        if g is not None:
+            f = f"IF({g[0]},{xs(labels.DASH)},{f})"
+        self.s_fx(r, c, f, 0, fmt)
+        gv = bool(g[1]) if g is not None else False
+        self.pending.append((r, c, src, lambda v, get, gv=gv: labels.DASH if gv else self.dash_v(v)))
+
+    def f_display(self, S, which, title_rid, line, keep=None, guard=None, foot=None, growth=False):
+        """[v0.6.7, item 4 F] A printed what-if table: a copy of the contract table `which` with the columns `keep`
+        (indices; all by default); guard(s, gi, c) -> (Excel condition, value at build) or None blanks a cell by rule.
+        Both passes advance the same rows (the dry pass has no contract positions yet)."""
+        self.s_sec(self.f_print(title_rid), line=line)
+        ng = len(self.inp_list[self.STRIP_GRID[which]])
+        meta = self.smeta_dry[which]
+        heads, fmts, held = meta["heads"], meta["fmts"], meta["held"]
+        keep = list(range(len(heads))) if keep is None else keep
+        if growth:                                   # the growth-to-date row above the pool table [v0.6.3, BM-6]
+            gr, glab = self.smeta_growth_dry
+            self.printed.append(("F", glab.rid, glab, glab.kw))
+            if not self.dry:
+                self.s_label(self.sr, glab)
+                for c, fmt in ((2, "pct1"), (3, "t"), (4, "num")):
+                    self.copy_cell(self.sr, c, (gr, c), fmt)
+                self.display_marker_cells += [("Summary", self.sr, 2), ("Summary", self.sr, 4)]
+            self.sr += 1
+        for lab in [meta["key"]] + [heads[c] for c in keep]:
+            self.printed.append(("F", lab.rid, lab, lab.kw))
+        mcol = len(heads) - 1 if which == "pool_strip" else None
+        if not self.dry:
+            self.s_txt(self.sr, 0, "Scenario", "h")
+            self.s_txt(self.sr, 1, meta["key"], "h")
+            for j, c in enumerate(keep):
+                self.s_txt(self.sr, 2 + j, heads[c], "h")
+            self.s_height(self.sr, 60)
+        self.sr += 1
+        self.table_start = start = self.sr
+        for si, s in enumerate(S):
+            for gi in range(ng):
+                if not self.dry:
+                    src_r = meta["r0"] + si * ng + gi
+                    self.s_txt(self.sr, 0, s)
+                    self.copy_cell(self.sr, 1, (src_r, 1), meta["key_fmt"])
+                    for j, c in enumerate(keep):
+                        if c in held:            # R4-06: held at build; every held cell reads the hold text (the
+                            self.s_txt(self.sr, 2 + j, labels.HOLD_POSITION, "hold")   # render collapses the run)
+                            continue
+                        g = guard(s, gi, c) if guard is not None else None
+                        self.copy_cell(self.sr, 2 + j, (src_r, 2 + c), fmts[c], g)
+                        if c == mcol:
+                            self.display_marker_cells.append(("Summary", self.sr, 2 + j))
+                self.sr += 1
+        blocks = [(start + si * ng, start + si * ng + ng - 1) for si in range(len(S))]
+        self.table_end(blocks=blocks, c1=1 + len(keep))
+        if which == "tuition_whatif":                # [v0.6.6, BR-4] continuing revenue under all_jd
+            er, elab = meta["extra"]
+            self.printed.append(("F", elab.rid, elab, elab.kw))
+            if not self.dry:
+                self.s_label(self.sr, elab)
+                self.copy_cell(self.sr, 2, (er, 2), "t")
+            self.sr += 1
+        if foot:
+            self.s_foot(foot)
 
     def sw_tuition(self, S):
         cfg = self.cfg
@@ -2522,19 +2970,24 @@ class Book:
                                    ["usd", "usd", "usd", "pct1", "usd", "usd"], gen)
         self.s_name("TW_TUITION_WHATIF", r0, 2, r1, 2 + len(cols) - 1)
         # [v0.6.6, BR-4] under all_jd continuing revenue moves with tuition (the two columns above)
-        self.s_txt(self.sr, 0, self.head("OUT-082"))
+        self.smeta["tuition_whatif"]["extra"] = (self.sr, self.head("OUT-082"))
+        self.s_txt(self.sr, 0, self.smeta["tuition_whatif"]["extra"][1])
         self.s_fx(self.sr, 2, f'IF(in_ntr_goal_basis="all_jd",{xs(labels.CONTINUING_MOVES)},'
                               f'{xs(labels.NOT_USED_ENTERING)})',
                   labels.CONTINUING_MOVES if cfg.get("ntr_goal_basis") == "all_jd" else labels.NOT_USED_ENTERING, "t")
         self.sr += 1
-        # the two net-tuition lines (R4-02: a section of their own, so a continued page repeats their own header)
-        self.s_sec(self.f_title(DD.rid("net_tuition_lines_title")), self.lab_note(shock=False))
-        self.s_txt(self.sr, 0, "scenario", "h")
+
+    def sw_net_lines(self, S):
+        """The two net-tuition lines (R4-02: a section of their own, so a continued page repeats their own header);
+        printed in section F."""
+        last = 1 + max(len(S), 6)
+        self.s_sec(self.f_print(DD.rid("net_tuition_lines_title")), line=self.labline_text(chances=False))
+        self.s_txt(self.sr, 0, "Scenario", "h")
         for c, h in enumerate(("OUT-083", "OUT-084", "OUT-085")):
             self.s_txt(self.sr, 1 + c, self.head(h), "h")
         self.s_height(self.sr, 60)
         self.sr += 1
-        r0 = self.sr
+        self.table_start = r0 = self.sr
         line_txt = []
         for s in S:
             self.s_txt(self.sr, 0, s)
@@ -2561,10 +3014,10 @@ class Book:
                 line_txt.append((s, fixed_t, tw["net_tuition_line_fixed_text"], scaled_t,
                                  tw["net_tuition_line_scaled_text"]))
             self.sr += 1
+        self.table_end(c1=3)
         self.s_name("TW_NET_TUITION_LINE_FIXED", r0, 1, self.sr - 1, 1)
         self.s_name("TW_NET_TUITION_LINE_SCALED", r0, 3, self.sr - 1, 3)
         # R4-02: the two lines as sentences, merged across columns B to the last scenario column so the text is not cut
-        last = 1 + max(len(S), 6)
         for s in S:
             for kind in ("fixed", "scaled"):
                 self.s_txt(self.sr, 0, s if kind == "fixed" else "")
@@ -2575,7 +3028,7 @@ class Book:
                     self.s_fx(self.sr, 1, f, v, "mergew")
                     self.s_height(self.sr, 24)
                 self.sr += 1
-        self.s_note("Both lines are arithmetic at a constant award; neither changes yield. Example award: the "
+        self.s_foot("Both lines are arithmetic at a constant award; neither changes yield. Example award: the "
                     "enrolled-weighted average base-year award among students whose award, before any incentive, is "
                     "below base-year tuition and whose group has no full-tuition flag, zero awards included, rounded "
                     "to $1,000.")
@@ -2583,12 +3036,11 @@ class Book:
     def sw_yield(self, S):
         cfg = self.cfg
         self.s_sec(self.f_title("OUT-087"), self.lab_note() + " " + labels.ASSUMPTION_LABEL + ". The table ignores "
-                   "the yield floor and cap; section H counts the groups where a bound would bind.")
+                   "the yield floor and cap; a Checks row counts the groups where a bound would bind.")
         cols = K.strip_columns(cfg)["yield_strip"]
-        rk = self.range_kw()                                                           # [PD-1.1, C2]
         heads = [self.head("OUT-088"), self.head("OUT-089"),
-                 self.head(DD.rid("yield_strip[p_class_below_range]"), **rk),
-                 self.head("OUT-090", **rk), self.head("OUT-091"), self.head("OUT-092")]
+                 self.head(DD.rid("yield_strip[p_class_below_range]")),
+                 self.head("OUT-090"), self.head("OUT-091"), self.head("OUT-092")]
         fmts = ["n1", "prob", "prob", "prob", "usd", "prob"]
         for ti in range(len(self.targets)):
             kw = self._tkw(ti)
@@ -2626,54 +3078,39 @@ class Book:
         r0, r1 = self._strip_table(S, "yield_strip", self.head("OUT-095"), "pp", self.inp_list["yield_shift_grid"],
                                    heads, fmts, gen)                     # R4-06: median columns held under hold
         self.s_name("YS_YIELD_STRIP", r0, 2, r1, 2 + len(cols) - 1)
-        self.s_sec(self.f_title(DD.rid("yield_breakeven_title")),
-                   self.lab_note(shock=False) + " " + labels.ASSUMPTION_LABEL + ". Both figures are a "
-                   + labels.LINEAR_APPROX + ".")
-        self.s_txt(self.sr, 0, "scenario", "h")
+
+    def sw_yield_be(self, S):
+        """The yield break-evens (printed in section F); a blank (no revenue goal) prints labels.DASH."""
+        self.s_sec(self.f_print(DD.rid("yield_breakeven_title")),
+                   line=self.labline_text(chances=False, assumption=True))
+        self.s_txt(self.sr, 0, "Scenario", "h")
         self.s_txt(self.sr, 1, self.head("OUT-097"), "h")
         self.s_txt(self.sr, 2, self.head("OUT-098"), "h")
         self.s_height(self.sr, 60)
         self.sr += 1
-        r0 = self.sr
+        self.table_start = r0 = self.sr
         for s in S:
             self.s_txt(self.sr, 0, s)
             if not self.dry:
                 ys = self.vals["strips"][s]["yield_strip"]
                 d = self.g("middle", s)
                 A, Y, W = d["admits"], d["yield"], d["w"]
-                self.s_fx(self.sr, 1, f'IF(SUM({A})>0,({d["TGT"]}-SUMPRODUCT({A},{Y}))/SUM({A})*100,"")',
-                          ys["breakeven_shift_class"], "r3")
+                self.s_fx(self.sr, 1, self.dash_f(f'IF(SUM({A})>0,({d["TGT"]}-SUMPRODUCT({A},{Y}))/SUM({A})*100,"")'),
+                          self.dash_v(ys["breakeven_shift_class"]), "r3")
                 eff = self.eff_x(d["T"])
-                self.s_fx(self.sr, 2, f'IF(in_ntr_target="","",IF(SUMPRODUCT({W},{A})<>0,(({eff})-'
-                                      f'(SUMPRODUCT({W},{A},{Y})-{d["K"]}))/SUMPRODUCT({W},{A})*100,""))',
-                          ys["breakeven_shift_ntr"], "r3")
+                self.s_fx(self.sr, 2, self.dash_f(f'IF(in_ntr_target="","",IF(SUMPRODUCT({W},{A})<>0,(({eff})-'
+                                                  f'(SUMPRODUCT({W},{A},{Y})-{d["K"]}))/SUMPRODUCT({W},{A})*100,""))'),
+                          self.dash_v(ys["breakeven_shift_ntr"]), "r3")
             self.sr += 1
+        self.table_end(c1=2)
         self.s_name("YS_BREAKEVEN_SHIFT_CLASS", r0, 1, self.sr - 1, 1)
         self.s_name("YS_BREAKEVEN_SHIFT_NTR", r0, 2, self.sr - 1, 2)
-
-    def sw_clip(self, S):
-        """Section H: the yield what-if's clip count (groups where a bound would bind at the largest shift)."""
-        self.s_sec("H. " + DD.lab("clip_title"), self.lab_note(shock=False) + " " + labels.ASSUMPTION_LABEL + ".")
-        self.printed.append(("H", DD.rid("clip_title"), DD.lab("clip_title")))
-        self.s_txt(self.sr, 0, "scenario", "h")
-        self.s_txt(self.sr, 1, self.head("OUT-096", sec="H"), "h")
-        self.s_height(self.sr, 60)
-        self.sr += 1
-        for s in S:
-            self.s_txt(self.sr, 0, s)
-            if not self.dry:
-                ys = self.vals["strips"][s]["yield_strip"]
-                d = self.g("middle", s)
-                A, Y = d["admits"], d["yield"]
-                g = "in_yield_shift_grid"
-                self.s_fx(self.sr, 1, f"SUMPRODUCT(({A}>0)*((({Y}+MAX({g})/100>{d['cap']})+({Y}+MIN({g})/100<"
-                                      f"{d['floor']}))>0))", ys["clip_count"], "int")
-            self.sr += 1
+        self.s_foot("Both figures are a " + labels.LINEAR_APPROX + ".")
 
     def sw_pool(self, S):
         cfg = self.cfg
         meds = cfg["score"]["median_thresholds"]
-        meas = cfg["score"]["measure"]
+        meas = self.score_name()
         pq = K.ct_ptargets(cfg)                       # F-4: q = 0.5 targets are the median columns
         pth = format(cfg["score"]["pool_threshold"], "g")
         self.s_sec(self.f_title("OUT-099"),
@@ -2682,7 +3119,7 @@ class Book:
                    f"every other lever stays as the scenario sets it. Growth to date (complete applications at "
                    f"{meas} {pth} or higher against the same week of the prior cycle; {labels.POOL_YTD_LABEL}) marks "
                    f"the row nearest 1 + growth ({labels.POOL_YTD_TIE}).")
-        self.s_label(self.sr, self.head("OUT-110"))
+        self.s_label(self.sr, DD.label("OUT-110"))
         self.s_fx(self.sr, 2, 'IF(in_pool_ytd_growth="","not set",in_pool_ytd_growth)',
                   "not set" if cfg.get("pool_ytd_growth") is None else cfg["pool_ytd_growth"], "pct1")
         self.s_fx(self.sr, 3, f'IF(in_pool_ytd_as_of="",{xs(labels.POOL_YTD_NO_DATE)},in_pool_ytd_as_of)',
@@ -2701,12 +3138,13 @@ class Book:
         self.s_fx(self.sr, 4, nf, nearest, "num")
         self.pool_nearest = a1(self.sr, 4)
         self.pool_nearest_row = self.sr
+        self.smeta_growth = (self.sr, self.head("OUT-110"))
         self.marker_cells = [("Summary", self.sr, 2), ("Summary", self.sr, 4)]
         self.sr += 1
         sd = "in_s"                                                  # [v0.6.5, O37]
         cols = K.strip_columns(cfg)["pool_strip"]
         heads = [self.head("OUT-100"), self.head("OUT-101"), self.head("OUT-102"),
-                 self.head(DD.rid("pool_strip[p_class_below_range]"), **self.range_kw()),      # [PD-1.1, C2]
+                 self.head(DD.rid("pool_strip[p_class_below_range]")),      # [PD-1.1, C2]
                  self.head("OUT-103"), self.head("OUT-104")]
         fmts = ["pct1", "n1", "prob", "prob", "usd", "usd"]
         for t in meds:
@@ -2757,21 +3195,28 @@ class Book:
         r0, r1 = self._strip_table(S, "pool_strip", self.head("OUT-109", measure=meas, pth=pth), "num",
                                    self.inp_list["pool_grid"], heads, fmts, gen)
         self.s_name("PS_POOL_STRIP", r0, 2, r1, 2 + len(cols) - 1)
+
+    def sw_pool_be(self, S):
+        """The break-even application multiples (printed in section F)."""
+        cfg = self.cfg
+        meds = cfg["score"]["median_thresholds"]
+        meas = self.score_name()
+        pq = K.ct_ptargets(cfg)
         # [v0.6.3, BM-6] break-even pool multipliers (expectations, not probabilities); R4-04: a note in place of a
         # number when the break-even is not a pool size on the grid (strip.breakeven_m); F-2: a ceiling reads
         # "at most m"; F-3: the figures start in column B (no empty heading column); F-4: the medians, then the
         # percentile targets other than q = 0.5
-        self.s_sec(self.f_title("OUT-111"), self.lab_note(shock=False))
+        self.s_sec(self.f_print("OUT-111"), line=self.labline_text(chances=False))
         at_most = labels.POOL_BE_AT_MOST.format(m="x")
-        self.s_note(labels.POOL_BREAKEVEN_LABEL[0].upper() + labels.POOL_BREAKEVEN_LABEL[1:] + ". A plain number is "
+        be_note = (labels.POOL_BREAKEVEN_LABEL[0].upper() + labels.POOL_BREAKEVEN_LABEL[1:] + ". A plain number is "
                     "a floor: the target holds from that multiple up. "
                     f"'{at_most}' is a ceiling: the target holds up to that multiple and fails beyond it, because "
-                    "growth among top-score applicants lowers the cushion. In place of a number: "
+                    "growth among top-score applicants lowers the net margin. In place of a number: "
                     f"'{labels.POOL_BE_ANY}' when the target holds with no growth at all; "
                     f"'{labels.POOL_BE_NOT_REACHED}' when growth does not bring it to the target; "
                     f"'{labels.POOL_BE_ABOVE_GRID}' or '{labels.POOL_BE_BELOW_GRID}' when the multiple lies outside "
                     "the multiples in the table.")
-        self.s_txt(self.sr, 0, "scenario", "h")
+        self.s_txt(self.sr, 0, "Scenario", "h")
         self.s_txt(self.sr, 1, self.head("OUT-112"), "h")
         for i, t in enumerate(meds):
             self.s_txt(self.sr, 2 + i, self.head("OUT-113", measure=meas, t=f"{t:g}"), "h")
@@ -2780,7 +3225,7 @@ class Book:
                                                              t=f"{t:g}"), "h")
         self.s_height(self.sr, 60)
         self.sr += 1
-        r0 = self.sr
+        self.table_start = r0 = self.sr
         ANY, NOT = xs(labels.POOL_BE_ANY), xs(labels.POOL_BE_NOT_REACHED)
         ABV, BLW = xs(labels.POOL_BE_ABOVE_GRID), xs(labels.POOL_BE_BELOW_GRID)
         pre, post = labels.POOL_BE_AT_MOST.split("{m}")
@@ -2813,6 +3258,8 @@ class Book:
                         self.s_fx(self.sr, 2 + len(meds) + c, be_x(elo, ehi), be[1 + len(meds) + c], "r3r")
             self.sr += 1
         self.s_name("PS_POOL_BREAKEVEN_M", r0, 1, self.sr - 1, nb)
+        self.table_end(c1=nb)
+        self.s_foot(be_note)
 
     def band_text(self, b):
         """A score band by its lower bound, the lowest (lower bound 0 or less) as labels.LOWEST_BAND (Phase 4.2)."""
@@ -2826,18 +3273,15 @@ class Book:
     def sw_class_table(self, S):
         cfg = self.cfg
         if self.repro:
-            self.s_sec(self.f_title("OUT-115"),
-                       "Live mode only (spec section 6): a reproduce build has no Trim sheet, because the shrink path "
-                       "does not settle integer admits in the workbook. Build in live mode for the class-size table.")
             return
         self.s_sec(self.f_title("OUT-115"),
                    self.lab_note() + " "
                    "Trimming lowers admit rates (Trim sheet); yield stays the same when admit rates change. "
                    + labels.POLICY_UNSCORED_TRIMMED_FIRST)
         cols = K.strip_columns(cfg)["class_table"]
-        meas = cfg["score"]["measure"]
+        meas = self.score_name()
         heads = [self.head(x) for x in ("OUT-116", "OUT-117", "OUT-118")]                 # [v0.6.3, BM-3]
-        heads += [self.head(DD.rid("class_table[p_class_below_range]"), **self.range_kw())]     # [PD-1.1, C2]
+        heads += [self.head(DD.rid("class_table[p_class_below_range]"))]     # [PD-1.1, C2]
         fmts = ["r3", "n1", "prob", "prob"]                                               # [v0.6.6, N7]
         for ti in range(len(self.targets)):
             kw = self._tkw(ti)
@@ -2931,8 +3375,7 @@ class Book:
         return ref("Distribution", 6 + i * len(CASES) + CASES.index(k), 2 + j)
 
     def sec_G(self, S):
-        self.s_sec(self.sec_title("G"), self.lab_note(shock=False) + " Ratios are ratios of expected values. The "
-                   "Distribution sheet has the full tables, merit aid by score band and the award steps.")
+        self.s_sec(self.sec_title("G"), line=self.labline_text(chances=False))
         self.s_scen_head(S)
         self.q_cref("OUT-029", "full_tuition_n", "n1")
         self.q_cref("OUT-030", "no_merit_award_n", "n1")
@@ -2946,7 +3389,7 @@ class Book:
 
     def sw_narratives(self, S):
         cfg = self.cfg
-        self.s_sec(DD.lab("narratives_title"))
+        self.s_sec(DD.lab("narratives_title"), line=self.labline_text())
         # [v0.6.6, PD-1; Nov 20 cosmetics] the text spans the scenario columns only (at least four), so the page prints
         # at a readable scale; each row is as tall as its text needs at that width
         width = 1 + max(len(S), 4)
@@ -2957,10 +3400,10 @@ class Book:
             p = self.run.parents[s]
             # references
             r = {"pool_multiplier": self.LV(s, "pool_multiplier"),
-                 "awards_ignored": ref("Levers", self.vrow_ignored, self.vblock[s])}
+                 "awards_ignored": ref(LEVERS, self.vrow_ignored, self.vblock[s])}
             if p is not None:
-                r["awards_changed"] = ref("Levers", self.vrow_awards_changed, self.vblock[s])
-                r["rates_changed"] = ref("Levers", self.vrow_rates_changed, self.vblock[s])
+                r["awards_changed"] = ref(LEVERS, self.vrow_awards_changed, self.vblock[s])
+                r["rates_changed"] = ref(LEVERS, self.vrow_rates_changed, self.vblock[s])
             if not self.dry:
                 r.update({
                     "class_mean": self.cref("class_mean", "middle", s), "class_lo90": self.cref("class_lo90", "middle", s),
@@ -2984,15 +3427,6 @@ class Book:
                 gi = len(self.targets) - 1
                 r["gpa_margin"] = self.cref("margin_t", "middle", s, gi)
                 r["gpa_p"] = self.cref("p_median_t", "middle", s, gi)
-            lr = {"shift": self.LV(s, "yield_shift_pts"), "shift_in": self.LV(s, "yield_shift_pts_in"),
-                  "shift_out": self.LV(s, "yield_shift_pts_out"), "shift_segment": self.LV(s, "yield_shift_pts_segment"),
-                  "lift": self.LV(s, "segment_pool_lift_pct"), "shock_on": XL_SHOCK_ON,
-                  "shock": self.lbl_x("Summary"), "segment_name": self.LH("middle", s, "seg"),
-                  "segment_cells": f"SUM({self.LR('middle', s, 'in_seg')})",
-                  "share_source": f'IF({self.LH("middle", s, "seg")}="","",INDEX(in_seg_share_source,'
-                                  f'MATCH({self.LH("middle", s, "seg")},in_seg_names,0)))',
-                  "target": self.LV(s, "class_target"), "sup_lo": self.inp_list["supported_range"][0],
-                  "sup_hi": self.inp_list["supported_range"][1]}
             for kind in ("changes", "outcome"):
                 self.s_txt(self.sr, 0, s if kind == "changes" else "", "hlt")
                 self.s_txt(self.sr, 1, DD.label("OUT-130" if kind == "changes" else "OUT-131"), "tw")
@@ -3003,25 +3437,21 @@ class Book:
                         v = NAR.changes(self.run, self.vals, sc)
                     else:
                         f = NAR.formula(NAR.outcome_parts(nt, self.hold, self._held("enrolled_below_floor")), r,
-                                        ctx_x) + "&" + \
-                            NAR.labels_formula_parts(lr)
+                                        ctx_x)
                         v = NAR.outcome(self.run, self.vals, sc)
                     ws.merge_range(self.sr, 2, self.sr, width, "", self.f["mergew"])
                     self.expected[("Summary", self.sr, 2)] = v
                     ws.write_formula(self.sr, 2, XT.split_long_text(f), self.f["mergew"],
                                      -999 if self.sentinel else v)
-                    if kind == "outcome":
-                        self.shock_copies.append(("Summary", self.sr, 2))               # R51-01
                     per_line = SCEN_CHARS * (width - 1)
                     ws.set_row(self.sr, max(24, 12 * math.ceil(len(v) * 1.1 / per_line) + 2))
                 self.sr += 1
         for rid in ("OUT-130", "OUT-131"):
-            self.printed.append(("H", rid, DD.label(rid)))
+            self.printed.append(("H", rid, DD.label(rid), {}))
 
     def sec_H(self, S):
         self.Sn = S
-        self.s_sec(self.sec_title("H"), self.lab_note() + " Rows moved here from sections A to G are grouped by the "
-                   "section they belong to.")
+        self.s_sec(self.sec_title("H"), line=self.labline_text())
         self.s_scen_head(S)
         self.q_cref("OUT-051", "evidence_extrapolated_share", "pct1")
         own, self.queue = self.queue, []
@@ -3029,56 +3459,69 @@ class Book:
             rows = sorted((x for x in self.h_rows if x[0] == letter), key=lambda x: DD.sort_key(x[1], x[2]))
             if not rows:
                 continue
-            self.s_txt(self.sr, 0, DD.lab("h_from", section=self.sec_title(letter)), "hl")
+            self.s_subhead(DD.lab("h_from", section=self.sec_title(letter)), len(S))
             self.sr += 1
-            for _, rid, inst, lab, write in rows:
-                self._emit("H", rid, inst, lab, write)
+            for _, rid, inst, lab, write, kw in rows:
+                self._emit("H", rid, inst, lab, write, kw)
         if own:
-            self.s_txt(self.sr, 0, DD.lab("h_response"), "hl")
+            self.s_subhead(DD.lab("h_response"), len(S))
             self.sr += 1
-            for rid, inst, lab, write in sorted(own, key=lambda x: DD.sort_key(x[0], x[1])):
-                self._emit("H", rid, inst, lab, write)
+            for rid, inst, lab, write, kw in sorted(own, key=lambda x: DD.sort_key(x[0], x[1])):
+                self._emit("H", rid, inst, lab, write, kw)
         r0, r1 = self.srow.get(("OUT-027", 0), (None,))[0], self.srow.get(("OUT-027", 1), (None,))[0]
         if r0 is not None:
             assert r1 == r0 + 1, "the spread band rows must be adjacent (SUM_PCT_BAND_Q)"
             self.s_name("SUM_PCT_BAND_Q", r0, 2, r1, 2 + len(S) - 1)
-        self.sw_clip(S)
+        self.table_end()
+
+    def def_ctx(self):
+        """Template fields every definition may use: the score name, the segment's members and its residency."""
+        segs = self.cfg["segments"]
+        res = segs[0]["within"]["residency"] if segs else ""
+        return {"measure": self.score_name(), "segment": self.seg_title(),
+                "residency": {"out": "out-of-state", "in": "in-state"}.get(res, res)}
 
     def sw_definitions(self):
-        """CP-3: every printed label with its plain definition (client_definition), by section."""
-        self.s_sec(DD.lab("definitions_title"), DD.definition(DD.rid("definitions_title")))
+        """CP-3: every printed label with its plain definition (client_definition, its template filled as the label's),
+        by section; [v0.6.7] a label prints once, with its bold markup."""
+        self.s_sec(DD.lab("definitions_title"), line=self.labline_text(assumption=False))
+        self.s_foot(DD.definition(DD.rid("definitions_title")))
         last = 1 + max(len(self.S), 6)
         seen = set()
+        ctx = self.def_ctx()
         for letter in "ABCDEFGH":
-            items = [(rid, lab) for sec, rid, lab in self.printed if sec == letter]
+            items = [(rid, lab, kw) for sec, rid, lab, kw in self.printed if sec == letter]
             if not items:
                 continue
             self.s_txt(self.sr, 0, self.sec_title(letter), "hl")
             self.sr += 1
-            for rid, lab in items:
-                if lab in seen:
+            self.table_start = self.sr
+            for rid, lab, kw in items:
+                key = DD.plain(lab)
+                if key in seen:
                     continue
-                seen.add(lab)
-                df = DD.definition(rid)
+                seen.add(key)
+                df = DD.plain(DD.definition(rid, **{**ctx, **kw}))
                 self.s_label(self.sr, lab)
                 if not self.dry:
                     # column B is left empty as a gutter, so a wrapped label never runs up against its definition
                     self.ws["Summary"].merge_range(self.sr, 2, self.sr, last, df, self.f["mergew"])
                     self.s_height(self.sr, 12 * max(1, math.ceil(len(df) * 1.1 / (SCEN_CHARS * (last - 1))),
-                                                    math.ceil(len(lab) / LABEL_CHARS)))
+                                                    math.ceil(len(key) / LABEL_CHARS)))
                 self.sr += 1
+            self.table_end(c1=last)
 
     def sw_notes(self):
         """Notes on method (CP-3): the section 4 labels in plain words and how ranges, ties and holds are read; no
         review IDs or config keys (Phase 4.2, section 7)."""
         N = labels.LEGEND_NAMES
-        self.s_sec(DD.lab("notes_title"))
+        self.s_sec(DD.lab("notes_title"), line=self.labline_text(assumption=False))
         self.s_txt(self.sr, 0, N["SHOCK_LABEL"], "hl")
         # [v0.6.2, P2-04] the template filled in from Inputs (live)
         last = 1 + max(len(self.S), 6)
         if not self.dry:
             self.ws["Summary"].merge_range(self.sr, 1, self.sr, last, "", self.f["mergew"])
-        self.s_fx(self.sr, 1, a1(*SHOCK_CELL), self.shock_txt, "mergew")           # R51-01: the Summary label cell
+        self.s_fx(self.sr, 1, "in_shock_label", self.shock_txt, "mergew")         # R51-01: the label cell (Inputs)
         if not self.dry:
             self.shock_copies.append(("Summary", self.sr, 1))
         self.sr += 1
@@ -3090,14 +3533,21 @@ class Book:
         items += [("Mean", DD.lab("convention_mean")),                     # [v0.6.5, P5-1]
                   ("Projected", DD.lab("convention_projected")),
                   ("Range kind", f"{labels.RANGE_OUTCOME} ({labels.RANGE_OUTCOME_NOTE})"),
-                  ("Range kind", f"{labels.RANGE_CASES} ({labels.RANGE_CASES_NOTE}); their rows read 'if admitted "
-                                 "students respond less to aid' (Low) and 'if admitted students respond more to aid' "
-                                 "(High)"),
+                  ("Range kind", f"{labels.RANGE_CASES} ({labels.RANGE_CASES_NOTE})"),
                   ("Probability display", labels.LEGEND_PROB.format(under=labels.PROB_UNDER, over=labels.PROB_OVER)),
                   ("Need aid", labels.LEGEND_NEED),
                   ("Tie rule", labels.LEGEND_TIE.format(rule=labels.PCT_TIE_RULE)),
-                  ("Cushion", "a median cushion is students at or above the target minus students below it; a "
-                              "percentile cushion counts " + labels.PCT_MARGIN_SWAPS),
+                  ("Net margin", "the net margin above a median is students at or above the target minus students "
+                                 "below it (one swap moves it by two); a net margin at a percentile counts "
+                                 + labels.PCT_MARGIN_SWAPS),
+                  ("GPA percentiles", labels.GPA_PCT_NOTE),
+                  ("Priority segment", "the chance the segment goal is met uses a normal approximation; the exact "
+                                       "calculation, made when the workbook was built, is in section H"),
+                  ("Incentive figures", "what the assumed response implies, not estimates of what an incentive "
+                                        "causes; each scenario is compared with the scenario it is built from, and "
+                                        "Baseline has none"),
+                  ("Award distribution", "ratios are ratios of expected values; the Distribution sheet has the full "
+                                         "tables, merit aid by score band and the award steps"),
                   ("Held figures", labels.LEGEND_HELD.format(hold=labels.HOLD_POSITION,
                                                              state="held" if self.hold else "not held"))]
         # R4-02: the explanation is merged across the scenario columns and wrapped, so it is not cut
@@ -3268,7 +3718,38 @@ class Book:
         keys += [(DD.rid("admit_rate_projected"), 0)]          # [v0.6.6, BR-6] standard on Summary, headline here
         return sorted(keys, key=lambda k: (DD.section(k[0]), DD.order(k[0]), k[1]))
 
+    @staticmethod
+    def ratio_words(r):
+        """[v0.6.7, item 2] A case slope against the middle slope in plain words: about half, about one and a half
+        times, about twice, or the ratio itself."""
+        for x, w in ((0.5, "about half"), (1.5, "about one and a half times"), (2.0, "about twice")):
+            if abs(r - x) < 0.01:
+                return w
+        return f"{labels.xl(r, 1):.1f} times"
+
+    @staticmethod
+    def ratio_words_x(rx):
+        """ratio_words in Excel, for the cell expression rx."""
+        return (f'IF(({rx}-0.5)^2<0.0001,"about half",IF(({rx}-1.5)^2<0.0001,"about one and a half times",'
+                f'IF(({rx}-2)^2<0.0001,"about twice",TEXT({rx},"0.0")&" times")))')
+
+    def ov_para(self, r, text_or_fv, fmt="bul", last=None):
+        """An Overview paragraph merged across the page: (formula, value) or plain text; the row fits the text."""
+        sh = "Overview"
+        ws = self.ws[sh]
+        if isinstance(text_or_fv, tuple):
+            f, v = text_or_fv
+            ws.merge_range(r, 0, r, last, "", self.f[fmt])
+            self.fx(sh, r, 0, XT.split_long_text(f), v, fmt)
+        else:
+            v = text_or_fv
+            ws.merge_range(r, 0, r, last, v, self.f[fmt])
+        ws.set_row(r, 12 * max(1, math.ceil(len(DD.plain(v)) * 1.1 / self.ov_chars)) + 2)
+
     def w_overview(self):
+        """[v0.6.7, item 2; N1 to N8] Title, the label line and the legend for "--"; three blocks (Key terms, Scenarios,
+        What shapes these figures, the last built by formulas on Inputs); then, from a page break, the headline table
+        with its label line repeated on each page. Recommends nothing."""
         sh = "Overview"
         ws = self.ws[sh]
         S = [s.name for s in self.S]
@@ -3277,22 +3758,73 @@ class Book:
         ws.set_column(0, 0, 40)
         ws.set_column(1, 1, 46)
         ws.set_column(2, last, 14)
+        self.ov_chars = 40 + 46 + 14 * nS
+        self.ov_tables = []
         self.txt(sh, 0, 0, DD.lab("overview_title"), "title")
-        note = (labels.RESPONSE_LABEL + ". " + DD.lab("case_note") + " Every figure is a formula on the Summary "
-                "sheet, which has the full tables, the definitions and the notes on method; charts are on the Charts "
-                "sheet.")
-        # R51-01: the label clause is live (a formula on the Summary label cell), with the probability display
-        legend = labels.LEGEND_PROB.format(under=labels.PROB_UNDER, over=labels.PROB_OVER)
-        note += self.shock_seg(" ", " " + legend[0].upper() + legend[1:] + ".")
-        # [v0.6.5, P5-1, P5-4] one line each: the middle case (and Low and High), then the (mean) and (projected)
-        # conventions
-        extra = [DD.lab("overview_case_line"), DD.lab("convention_mean"), DD.lab("convention_projected")]
-        note = "\n".join([note] + extra)
-        v = self.write_note(sh, 1, 0, 1, last, note)
-        nlines = sum(math.ceil(len(x) / 170) for x in v.split("\n"))
-        ws.set_row(1, 12 * max(2, nlines) + 2)
-        hr = 2
-        self.txt(sh, hr, 0, "figure", "h")
+        lab_txt = self.labline_text(segment=True)
+        v = self.write_note(sh, 1, 0, 1, last, lab_txt, "labline")
+        ws.set_row(1, 11 * max(1, math.ceil(len(v) * 1.08 / (self.ov_chars * 1.2))) + 2)
+        self.txt(sh, 2, 0, labels.DASH_LEGEND, "foot")
+        r = 4
+        # (a) key terms: the case ratios in words, from the slopes on Inputs (live)
+        sl = self.cfg["risk"]["sensitivity_slopes"]
+        lo_r, hi_r = sl["low"] / sl["middle"], sl["high"] / sl["middle"]
+        lo_x, hi_x = (self.ratio_words_x(f"in_slope_{k}/in_slope_middle") for k in ("low", "high"))
+        self.txt(sh, r, 0, DD.lab("key_terms_title"), "blk")
+        r += 1
+        terms = [DD.lab("key_term_middle"),
+                 (NAR.template_formula(DD.lab("key_term_cases", less="{less}", more="{more}"),
+                                       {"less": f'{lo_x}&" as"', "more": f'{hi_x}&" as"'}),
+                  DD.lab("key_term_cases", less=self.ratio_words(lo_r) + " as", more=self.ratio_words(hi_r) + " as")),
+                 DD.lab("key_term_range"), DD.lab("key_term_chance"), DD.lab("key_term_mean"), labels.DASH_LEGEND]
+        for t in terms:
+            if isinstance(t, tuple):
+                self.ov_para(r, (xs("- ") + "&" + t[0], "- " + t[1]), last=last)
+            else:
+                self.ov_para(r, "- " + t, last=last)
+            r += 1
+        r += 1
+        # (b) the scenarios, one line each from its description
+        self.txt(sh, r, 0, DD.lab("scenarios_title"), "blk")
+        r += 1
+        for sc in self.S:
+            desc = getattr(sc, "description", None) or labels.DASH
+            self.ov_para(r, f"- {sc.name}: {desc}", last=last)
+            r += 1
+        r += 1
+        # (c) what shapes these figures: formulas on Inputs, so the text follows edits
+        self.txt(sh, r, 0, DD.lab("shapes_title"), "blk")
+        r += 1
+        self.ov_para(r, (NAR.template_formula(DD.lab("shapes_case", less="{less}", more="{more}"),
+                                              {"less": lo_x, "more": hi_x}),
+                         DD.lab("shapes_case", less=self.ratio_words(lo_r), more=self.ratio_words(hi_r))), last=last)
+        r += 1
+        self.ov_para(r, labels.FIXED_PLAN_NOTE, last=last)
+        r += 1
+        cl = self.cfg["class"]
+        pr = cl.get("plausible_range")
+        fields = {"plo": "INDEX(in_class_plausible_range,1)", "phi": "INDEX(in_class_plausible_range,2)",
+                  "lo": "in_class_range_lo", "hi": "in_class_range_hi", "cap": "in_class_cap"}
+        both = NAR.template_formula(DD.lab("shapes_plausible", **{k: "{" + k + "}" for k in fields}), fields)
+        only = NAR.template_formula(DD.lab("shapes_range_only", lo="{lo}", hi="{hi}", cap="{cap}"),
+                                    {k: fields[k] for k in ("lo", "hi", "cap")})
+        g = lambda x: f"{float(x):g}"  # noqa: E731
+        rv = (DD.lab("shapes_plausible", plo=g(pr[0]), phi=g(pr[1]), lo=g(cl["range"][0]), hi=g(cl["range"][1]),
+                     cap=g(cl["cap"])) if pr else
+              DD.lab("shapes_range_only", lo=g(cl["range"][0]), hi=g(cl["range"][1]), cap=g(cl["cap"])))
+        self.ov_para(r, (f'IF(INDEX(in_class_plausible_range,1)<=0,{only},{both})', rv), last=last)
+        r += 1
+        sv = self.shock["s"]
+        self.ov_para(r, (NAR.template_formula(DD.lab("shapes_inputs", s="{s}"), {"s": 'TEXT(in_s,"0.000")'}),
+                         DD.lab("shapes_inputs", s=f"{labels.xl(sv, 3):.3f}")), last=last)
+        r += 1
+        # the table, from a page break, its label line and header repeated on each page it prints on
+        ws.set_h_pagebreaks([r])
+        lr = r
+        v = self.write_note(sh, lr, 0, lr, last, lab_txt, "labline")
+        ws.set_row(lr, 11 * max(1, math.ceil(len(v) * 1.08 / (self.ov_chars * 1.2))) + 2)
+        hr = lr + 1
+        self.txt(sh, hr, 0, "Figure", "h")
         self.txt(sh, hr, 1, DD.lab("overview_meaning_head"), "h")
         for j, s in enumerate(S):
             self.txt(sh, hr, 2 + j, s, "h")
@@ -3300,17 +3832,21 @@ class Book:
         r = hr + 1
         cur = None
         self.overview_cells = {}
+        ctx = self.def_ctx()
+        t0 = None
         for rid_, inst in self.overview_rows():
             sec = DD.section(rid_)
             if sec != cur:
+                if t0 is not None and r > t0:
+                    self.ov_tables.append((list(range(t0, r)), 0, last, []))
                 cur = sec
                 self.txt(sh, r, 0, self.sec_title(sec), "sec")
                 for c in range(1, last + 1):
                     ws.write_blank(r, c, None, self.f["sec"])
                 r += 1
-            df = DD.definition(rid_)
+                t0 = r
             if rid_ in (DD.rid("overview_range_class"), DD.rid("overview_range_ntr")):
-                lab = DD.label(rid_)
+                lab, kw = DD.label(rid_), {}
                 lo_k, hi_k = (("OUT-009", "OUT-010") if rid_ == DD.rid("overview_range_class") else
                               ("OUT-039", "OUT-040"))
                 rlo, rhi = self.srow[(lo_k, 0)][0], self.srow[(hi_k, 0)][0]
@@ -3327,7 +3863,7 @@ class Book:
                     self.fx(sh, r, 2 + j, f, v, "tr")
                     self.overview_cells[(rid_, inst, j)] = (r, 2 + j)
             else:
-                srow, fmt, held, lab = self.srow[(rid_, inst)]
+                srow, fmt, held, lab, kw = self.srow[(rid_, inst)]
                 if held:
                     # R4-06: a held figure reads the hold text, one formula on the Summary's merged hold cell
                     ws.merge_range(r, 2, r, last, "", self.f["hold_ov"])
@@ -3338,14 +3874,21 @@ class Book:
                         self.fx(sh, r, 2 + j, ref("Summary", srow, 2 + j), self.expected[("Summary", srow, 2 + j)],
                                 self.ow_fmt(fmt))
                         self.overview_cells[(rid_, inst, j)] = (r, 2 + j)
+            df = DD.plain(DD.definition(rid_, **{**ctx, **kw}))
             self.txt(sh, r, 0, lab, "lw")
             self.txt(sh, r, 1, df, "lw")
-            lines = max(math.ceil(len(df) / 60), math.ceil(len(lab) / 52), 1)
+            lines = max(math.ceil(len(df) / 60), math.ceil(len(DD.plain(lab)) / 52), 1)
             ws.set_row(r, 12 * lines + 2)
             r += 1
+        if t0 is not None and r > t0:
+            self.ov_tables.append((list(range(t0, r)), 0, last, []))
+        for rows, c0, c1, blocks in self.ov_tables:
+            self.style_rows(sh, rows, c0, c1, blocks)
         self.overview_last_row = r - 1
-        ws.repeat_rows(hr)
+        self.overview_print = {"label_row": lr, "head_row": hr, "break_row": lr}
+        ws.repeat_rows(lr, hr)
         ws.print_area(0, 0, r - 1, last)
+        ws.fit_to_pages(1, 0)
         ws.freeze_panes(hr + 1, 2)
 
     def _chart_note(self, *parts):
@@ -3376,24 +3919,27 @@ class Book:
         cfg = self.cfg
         S = [s.name for s in self.S]
         nS = len(S)
-        meas = cfg["score"]["measure"]
+        meas = self.score_name()
         illus = self.shock_on                                        # [v0.6.5, O37] label shown (illustrative or public)
-        shock = SHOCK_PART                                           # R51-01: live, on the Summary label cell
         # 15 columns of width 9 (68 px in Excel; LibreOffice draws them about 13% wider and stretches the charts with
         # them, so the print scale below leaves room for that)
         for c in range(0, 15):
             ws.set_column(c, c, 9)
         self.txt(sh, 0, 0, DD.lab("charts_title"), "title")
-        top_note = self._chart_note(labels.RESPONSE_LABEL, DD.lab("case_note"), shock)
-        top_v = self.write_note(sh, 1, 0, 1, 14, top_note)
-        ws.set_row(1, 11 * max(2, math.ceil(len(top_v) / 185)) + 4)       # [v0.6.5] the note is never cut
+        seg_goal = bool(cfg["segments"]) and any(s.segment_goal is not None for s in self.S)
         # ---- chart data (below the print area) ------------------------------------------------------------------
         # page 1: class and revenue side by side, the chances full width; page 2: applications (and its companion),
         # yield and tuition; page 3: class size and merit. A normal chart is 13 rows tall, the chances chart 16;
-        # each note takes the three rows under its chart
+        # each note takes the three rows under its chart. [v0.6.7, item 1] Each page starts with its label line (page
+        # 1 under the title), so pages 2 and 3 start one row earlier than their charts
         N_H, W_H = 17, 23                    # [v0.6.5, P5-2] the chances chart is 19 rows tall (thicker bars)
-        P1, P2, P3 = 3, 3 + N_H + W_H, 3 + N_H + W_H + 2 * N_H
+        P1, P2, P3 = 3, 4 + N_H + W_H, 5 + N_H + W_H + 2 * N_H
         r_end = P3 + N_H
+        self.chart_label_rows = []
+        for lr, kw in ((1, {"segment": seg_goal}), (P2 - 1, {"assumption": True}), (P3 - 1, {"chances": False})):
+            v = self.write_note(sh, lr, 0, lr, 14, self.labline_text(**kw), "labline")
+            ws.set_row(lr, 11 * max(1, math.ceil(len(v) * 1.08 / 185)) + 3)
+            self.chart_label_rows.append(lr)
         r_data = r_end + 2
         self.txt(sh, r_data, 0, DD.lab("chart_data"), "hl")
         r = r_data + 1
@@ -3441,14 +3987,16 @@ class Book:
         outcomes = [("OUT-011", 0, DD.label("OUT-011"))]
         if cfg.get("ntr_target") is not None:
             outcomes.append(("OUT-043", 0, DD.label("OUT-043")))
-        seg_goal = bool(cfg["segments"]) and any(s.segment_goal is not None for s in self.S)
         if seg_goal:
             outcomes.append(("OUT-061", 0, DD.label("OUT-061")))
         for ti in range(len(self.targets)):                        # [v0.6.6, 0D] the hold covers LSAT targets only
             if not self._held("p_median_t", ti):
-                outcomes.append(("OUT-020", ti, self.srow[("OUT-020", ti)][3]))
+                outcomes.append(("OUT-020", ti, DD.plain(self.srow[("OUT-020", ti)][3])))
         r_ch0 = r
-        for k, inst, lab in outcomes:
+        # [v0.6.7, R51-09] the outcomes bottom-up and the scenarios added last to first, with the category axis in its
+        # natural order, so the first outcome is on top, Baseline is the top bar of each group and the legend (which
+        # LibreOffice lists from the bottom bar up) reads in bar order
+        for k, inst, lab in reversed(outcomes):
             rr = srow(k, inst)
             data_row(lab, [num_or_na(ref("Summary", rr, 2 + j), ex(rr, j)) for j in range(nS)], "prob")
         self.chart_data["chances"] = (r_ch0, 0, r - 1, nS)
@@ -3514,9 +4062,19 @@ class Book:
 
         note_h = {}
 
-        def place(k, chart, title_rid, note, refs, legend=True):
+        def place(k, chart, title_rid, note, refs, legend=True, x=None, y=None):
+            """[v0.6.7, item 5] Every chart has both axis titles (x, y: dictionary names) and a one-to-two-sentence
+            note from the dictionary."""
             row, col, w, h = pos[k]
             chart.set_title({"name": DD.label(title_rid), "name_font": tfont})
+            for axis, nm in (("set_x_axis", x), ("set_y_axis", y)):
+                calls = [c for c in chart.spec["calls"] if c[0] == axis]
+                d = calls[-1][1] if calls else None
+                if d is None:
+                    d = {}
+                    chart.spec["calls"].append([axis, d])
+                t_ = DD.lab(nm, measure=meas)
+                d.update({"name": t_[0].upper() + t_[1:], "name_font": afont})
             chart.set_size({"width": w, "height": h})
             chart.set_chartarea({"border": {"none": True}})
             chart.set_legend({"position": "bottom", "font": afont} if legend else {"none": True})
@@ -3528,13 +4086,13 @@ class Book:
             need = 11 * math.ceil(len(note) / (185 if w > 600 else 90)) + 4
             for rr in range(row + nr, row + nr + 3):
                 note_h[rr] = max(note_h.get(rr, 15), need / 3)
-            self.chart_meta.append({"title": DD.label(title_rid), "note": note, "refs": refs, "pos": (row, col)})
+            self.chart_meta.append({"title": DD.label(title_rid), "note": note, "refs": refs, "pos": (row, col),
+                                    "page": 0 if row < P2 else 1 if row < P3 else 2})
 
         Q = lambda r0_, c0_, r1_, c1_, s_=sh: rng(s_, r0_, c0_, r1_, c1_)  # noqa: E731
         short = lambda t: t.split(" (")[0]  # noqa: E731   a reference line's name without its unit
         sumrow = lambda k, inst=0: rng("Summary", srow(k, inst), 2, srow(k, inst), 1 + nS)  # noqa: E731
         cats = names_rng
-        case_note = DD.lab("case_note")
         # 1. How large will the class be?
         ch = wb.add_chart({"type": "column"})
         cp, cm = self.chart_data["class_plus"], self.chart_data["class_minus"]
@@ -3561,10 +4119,10 @@ class Book:
         ch.combine(ln)
         ch.set_y_axis({"min": 0, "num_format": "#,##0", "num_font": afont, "major_gridlines": {"visible": True,
                        "line": {"color": "#D9D9D9"}}})
-        ch.set_x_axis({"num_font": afont})
-        place(0, ch, DD.rid("chart_class"), self._chart_note(labels.RESPONSE_LABEL, shock, case_note),
+        ch.set_x_axis({"num_font": dict(afont, rotation=0)})          # [v0.6.7] names wrap, not tilt
+        place(0, ch, DD.rid("chart_class"), DD.lab("chart_class_note"),
               {"values": sumrow("OUT-008"), "plus": Q(*cp), "minus": Q(*cm), "cap": sumrow("IN-099"),
-               "target": sumrow("IN-098"), "categories": cats}, legend=False)
+               "target": sumrow("IN-098"), "categories": cats}, legend=False, x="axis_scenario", y="axis_students")
         # 2. How much first-year net tuition revenue?
         ch = wb.add_chart({"type": "column"})
         npl, nmi = self.chart_data["ntr_plus"], self.chart_data["ntr_minus"]
@@ -3585,13 +4143,13 @@ class Book:
         ch.set_y_axis({"min": 0, "num_format": '"$"#,##0.0,,"M"', "num_font": afont,
                        "major_gridlines": {"visible": True, "line": {"color": "#D9D9D9"}}})
         ch.set_x_axis({"num_font": afont})
-        place(1, ch, DD.rid("chart_ntr"), self._chart_note(labels.RESPONSE_LABEL, shock, case_note), refs2,
-              legend=False)
+        place(1, ch, DD.rid("chart_ntr"), DD.lab("chart_ntr_note"), refs2, legend=False, x="axis_scenario",
+              y="axis_ntr")
         # 3. How likely is each outcome?
         ch = wb.add_chart({"type": "bar"})
         a0, _, a1_, _ = self.chart_data["chances"]
         refs3 = {"categories": Q(a0, 0, a1_, 0), "series": []}
-        for j in range(nS):
+        for j in reversed(range(nS)):
             v = Q(a0, 1 + j, a1_, 1 + j)
             ch.add_series({"name": S[j], "categories": Q(a0, 0, a1_, 0), "values": v,
                            "fill": {"color": self.scen_color(j)}, "border": {"none": True},
@@ -3603,18 +4161,13 @@ class Book:
         # top to bottom in list order, the value axis kept at the foot)
         ch.set_x_axis({"min": 0, "max": 1, "num_format": "0%", "num_font": afont,
                        "major_gridlines": {"visible": True, "line": {"color": "#D9D9D9"}}})
-        ch.set_y_axis({"reverse": True, "num_font": afont, "crossing": "max"})
-        # R51-01: the label, the probability display and the clamp note follow the shock source (one live clause)
-        legend = labels.LEGEND_PROB.format(under=labels.PROB_UNDER, over=labels.PROB_OVER)
-        n3 = [labels.RESPONSE_LABEL, case_note,
-              (SHOCK_PART, " " + legend[0].upper() + legend[1:] + ". " + DD.lab("chart_clamp_note"))]  # [v0.6.5, P5-5]
-        if seg_goal and cfg["segments"][0]["share_source"] == "assumed":
-            n3.append(labels.SEGMENT_SHARE_LABEL)
-        elif seg_goal and cfg["segments"][0]["share_source"] == "client_counts":
-            n3.append(labels.SEGMENT_ALLOCATED_LABEL)                  # [v0.6.6, BR-8]
+        ch.set_y_axis({"num_font": afont})
+        # [v0.6.7, N45] a chance that does not apply (#N/A in the chart data) is left out, not drawn as #N/A
+        ch.show_na_as_empty_cell()
+        n3 = DD.lab("chart_chances_note")
         if self.hold:
-            n3.append("LSAT median and percentile targets are not drawn: " + labels.HOLD_POSITION)
-        place(2, ch, DD.rid("chart_chances"), self._chart_note(*n3), refs3)
+            n3 += " Median and percentile score targets are not drawn: " + labels.HOLD_POSITION
+        place(2, ch, DD.rid("chart_chances"), n3, refs3, x="axis_chance", y="axis_outcome")
         # strip charts: one series per scenario over its own rows of the strip table
         def strip_series(which, col_name):
             r0_, _, ng_ = self.strip_pos[which]
@@ -3626,7 +4179,7 @@ class Book:
             return out
 
         def scatter(which, col_name, title_rid, note, k, y_fmt, x_fmt, cap_x=None, y01=False, marker=False,
-                    xgrid=(0, 1), y_min=None):
+                    xgrid=(0, 1), y_min=None, x=None, y=None, cap_left=False):
             c = wb.add_chart({"type": "scatter", "subtype": "straight_with_markers"})
             refs = {"series": []}
             for j, (xr, yr) in enumerate(strip_series(which, col_name)):
@@ -3641,8 +4194,10 @@ class Book:
                 c.add_series({"name": short(DD.label("IN-099")), "categories": xr, "values": yr,
                               "line": {"color": self.REF_LINE, "dash_type": "dash", "width": 1.5},
                               "marker": {"type": "none"},
-                              "data_labels": {"series_name": True, "position": "above", "font": afont,
-                                              "custom": [{"delete": True}, None]}})
+                              # [v0.6.7, R51-09] in the yield chart the label sits below the line at its right end,
+                              # where the scenarios' lines run above the cap
+                              "data_labels": {"series_name": True, "position": "below" if cap_left else "above",
+                                              "font": afont, "custom": [{"delete": True}, None]}})
                 refs["cap"] = (xr, yr)
             if marker:
                 xr, yr = Q(r_mark, 1, r_mark, 2), Q(r_mark, 3, r_mark, 4)
@@ -3661,22 +4216,17 @@ class Book:
             c.set_y_axis(ya)
             c.set_x_axis({"num_format": x_fmt, "num_font": afont, "crossing": "min",
                           "min": min(xgrid), "max": max(xgrid)})
-            place(k, c, title_rid, note, refs)
-        pth = format(cfg["score"]["pool_threshold"], "g")
-        pool_note = self._chart_note(labels.RESPONSE_LABEL, shock, case_note, labels.POOL_STRIP_LABEL[0].upper()
-                                     + labels.POOL_STRIP_LABEL[1:], f"Horizontal axis: applications at {meas} {pth} "
-                                     "or higher as a multiple of the base year", labels.POOL_YTD_LABEL[0].upper()
-                                     + labels.POOL_YTD_LABEL[1:])
+            place(k, c, title_rid, note, refs, x=x, y=y)
         # 4. What if applications grow more or less? and its companion
         def floor10(vals):
             """A fixed lower axis bound under the build's values (a line chart need not start at zero)."""
             v = [x for x in vals if isinstance(x, (int, float))]
             return 10 * math.floor(0.85 * min(v + [cap]) / 10) if v else None
         ys = [self.expected[("Summary", rr, 3)] for rr in range(p0, p1 + 1)]
-        scatter("pool_strip", "class_mean", DD.rid("chart_pool"), pool_note, 3, "#,##0", "0.0", cap_x=1, marker=True,
-                xgrid=pg, y_min=floor10(ys))
-        scatter("pool_strip", "p_class_over_cap", DD.rid("chart_pool_cap"), pool_note, 4, "0%", "0.0", y01=True,
-                xgrid=pg)
+        scatter("pool_strip", "class_mean", DD.rid("chart_pool"), DD.lab("chart_pool_note"), 3, "#,##0", "0.0",
+                cap_x=1, marker=True, xgrid=pg, y_min=floor10(ys), x="axis_pool", y="axis_students")
+        scatter("pool_strip", "p_class_over_cap", DD.rid("chart_pool_cap"), DD.lab("chart_pool_cap_note"), 4, "0%",
+                "0.0", y01=True, xgrid=pg, x="axis_pool", y="axis_chance_cap")
         # 5. What does a smaller class cost?
         if r_cs is not None:
             c = wb.add_chart({"type": "line"})
@@ -3687,22 +4237,15 @@ class Book:
                                      "border": {"color": "#333333"}}})
             c.set_y_axis({"num_format": '"$"#,##0.0,,"M"', "num_font": afont,
                           "major_gridlines": {"visible": True, "line": {"color": "#D9D9D9"}}})
-            c.set_x_axis({"name": DD.label("OUT-129"), "name_font": afont, "num_font": afont})
-            place(5, c, DD.rid("chart_class_size"),
-                  self._chart_note(labels.RESPONSE_LABEL, case_note, "The scenario is the one chosen on Inputs ("
-                                   + DD.label("IN-135") + "); blank above the class cap",
-                                   labels.POLICY_UNSCORED_TRIMMED_FIRST),
-                  {"categories": xr, "values": yr, "selector": ref(sh, r_cs, 1)})
+            c.set_x_axis({"num_font": afont})
+            place(5, c, DD.rid("chart_class_size"), DD.lab("chart_class_size_note"),
+                  {"categories": xr, "values": yr, "selector": ref(sh, r_cs, 1)}, x="axis_class_size", y="axis_ntr")
         # 6. What if tuition rises more or less?
-        scatter("tuition_whatif", "ntr_y1", DD.rid("chart_tuition"),
-                self._chart_note(labels.RESPONSE_LABEL, case_note, labels.STICKER_LABEL,
-                                 "Horizontal axis: tuition increase (%)"), 6, '"$"#,##0.00,,"M"', "0.0",
-                xgrid=cfg["risk"]["tuition_grid"])
+        scatter("tuition_whatif", "ntr_y1", DD.rid("chart_tuition"), DD.lab("chart_tuition_note"), 6,
+                '"$"#,##0.00,,"M"', "0.0", xgrid=cfg["risk"]["tuition_grid"], x="axis_tuition", y="axis_ntr")
         # 7. What if more or fewer admits enroll?
-        scatter("yield_strip", "class_mean", DD.rid("chart_yield"),
-                self._chart_note(labels.RESPONSE_LABEL, labels.ASSUMPTION_LABEL, case_note,
-                                 "Horizontal axis: change in yield (percentage points), on top of the scenario's own change"),
-                7, "#,##0", "0", cap_x=3, xgrid=yg,
+        scatter("yield_strip", "class_mean", DD.rid("chart_yield"), DD.lab("chart_yield_note"),
+                7, "#,##0", "0", cap_x=3, xgrid=yg, x="axis_yield", y="axis_students", cap_left=True,
                 y_min=floor10([self.expected[("Summary", rr, 2)] for rr in range(self.strip_pos["yield_strip"][0],
                                                                                  self.strip_pos["yield_strip"][1] + 1)]))
         # 8. Where do merit dollars go?
@@ -3716,14 +4259,14 @@ class Book:
             refs8["series"].append(v)
         ch.set_y_axis({"min": 0, "num_format": '"$"#,##0.0,,"M"', "num_font": afont,
                        "major_gridlines": {"visible": True, "line": {"color": "#D9D9D9"}}})
-        ch.set_x_axis({"name": f"{meas} band (lower bound)", "name_font": afont, "num_font": afont})
-        place(8, ch, DD.rid("chart_merit"), self._chart_note(labels.RESPONSE_LABEL, case_note), refs8)
+        ch.set_x_axis({"num_font": afont})
+        place(8, ch, DD.rid("chart_merit"), DD.lab("chart_merit_note"), refs8, x="axis_band", y="axis_merit")
         for rr, hh in note_h.items():
             ws.set_row(rr, round(hh, 1))
         CH.draw(self.wb, ws, wb.inserts)
         # print: landscape at 75% (lo.MIN_SCALE or above; v0.6.5: 78% before the taller chances chart), one page per
         # group of charts
-        self.chart_print = {"rows": r_end, "cols": 15, "breaks": [P2, P3], "scale": 75, "col_width": 9}
+        self.chart_print = {"rows": r_end, "cols": 15, "breaks": [P2 - 1, P3 - 1], "scale": 75, "col_width": 9}
         self.chart_inserts = wb.inserts
         ws.print_area(0, 0, self.chart_print["rows"] - 1, self.chart_print["cols"] - 1)
         ws.set_h_pagebreaks(self.chart_print["breaks"])
@@ -3858,7 +4401,7 @@ class Book:
         self.txt(sh, r_st, 0, DD.label("OUT-154"), "sec")
         self.txt(sh, r_st + 1, 0, "Award at a score band minus the award at the next lower band present, within each "
                                   "residency x segment x GPA class; resolved award in plan-year dollars (after the "
-                                  "full-tuition flag and the incentive; AWARD_MATRIX on Levers). Named range "
+                                  "full-tuition flag and the incentive; AWARD_MATRIX on the What-If sheet). Named range "
                                   "STEP_SIZES.", "note")
         hs = r_st + 2
         for cc, h in enumerate(["residency, segment, GPA class", "band (upper)", "band (lower)"]):
@@ -3889,7 +4432,7 @@ class Book:
             self.val(sh, r, 2, float(cells.score_lo[lo_i]), "int")
             for j, s in enumerate(S):
                 lc = run.lcs[s.name]["middle"]
-                self.fx(sh, r, 4 + j, f"{ref('Levers', self.r0v + hi_i, cm + j)}-{ref('Levers', self.r0v + lo_i, cm + j)}",
+                self.fx(sh, r, 4 + j, f"{ref(LEVERS, self.r0v + hi_i, cm + j)}-{ref(LEVERS, self.r0v + lo_i, cm + j)}",
                         float(lc.award[hi_i] - lc.award[lo_i]), "usd")
         self.name("STEP_SIZES", sh, hs + 1, 4, hs + len(pairs), 4 + nS - 1)
         self._merit_by_band(hs + len(pairs) + 3)
@@ -4055,10 +4598,43 @@ class Book:
             RLO, RHI = self.LV(s, "class_range_lo"), self.LV(s, "class_range_hi")
             slo, shi = self.inp_list["supported_range"]
             sup = NAR.template_formula(CFG_RANGE_CHECK_SUPPORTED, {"lo": slo, "hi": shi})
-            row("Acceptable class range in order, inside the supported range and holding the class target", s,
+            # [v0.6.7, C7] and the high end within the scenario's class cap
+            CAPv = self.LV(s, "class_cap")
+            row("Acceptable class range in order, inside the supported range, within the cap and holding the class "
+                "target", s,
                 f'IF({RLO}>{RHI},{xs(CFG_RANGE_CHECK_ORDER)},IF(({RLO}<{slo})+({RHI}>{shi})>0,{sup},'
-                f'IF(({tgt}<{RLO})+({tgt}>{RHI})>0,{xs(CFG_RANGE_CHECK_TARGET)},"OK")))',
-                check_class_range(cfg, *scenario_class_range(cfg, sc), sc.class_target))
+                f'IF({RHI}>{CAPv},{xs(CFG_RANGE_CHECK_CAP)},'
+                f'IF(({tgt}<{RLO})+({tgt}>{RHI})>0,{xs(CFG_RANGE_CHECK_TARGET)},"OK"))))',
+                check_class_range(cfg, *scenario_class_range(cfg, sc), sc.class_target, sc.class_cap))
+        # [v0.6.7, N42] class-size table: a band-cut column left off the print turns non-zero after an edit
+        if "class_table" in self.strip_pos and not self.repro:
+            r0_, r1_, _ = self.strip_pos["class_table"]
+            terms = [f"(MAX({R})>1E-9)+(MIN({R})<-1E-9)"
+                     for R in (rng("Summary", r0_, 2 + i, r1_, 2 + i) for i in self.ct_hidden)]
+            x = "+".join(terms) if terms else "0"
+            row("Class-size table: no cut in a score band left off the print", "Summary",
+                f'IF({x}=0,"OK",{x}&" score band(s) with a cut whose column the class-size table does not print")',
+                "OK")
+        # [v0.6.7, item 4 H] the yield what-if's groups where a floor or cap would bind at the largest change (was a
+        # table in section H)
+        clip, clip_v = [], 0
+        for s in S:
+            d = self.g("middle", s)
+            A, Y = d["admits"], d["yield"]
+            g = "in_yield_shift_grid"
+            clip.append(f"SUMPRODUCT(({A}>0)*((({Y}+MAX({g})/100>{d['cap']})+({Y}+MIN({g})/100<{d['floor']}))>0))")
+            clip_v += int(self.vals["strips"][s]["yield_strip"]["clip_count"])
+        x = "(" + "+".join(clip) + ")"
+        row("Yield what-if: no group's yield pushed past its floor or cap at the largest change", "Summary",
+            f'IF({x}=0,"OK",{x}&" group(s) across the scenarios where the yield floor or cap would bind")',
+            "OK" if clip_v == 0 else f"{clip_v} group(s) across the scenarios where the yield floor or cap would bind")
+        # [v0.6.7, R51-08] a past class with no admitted or enrolled students: s_base is not computed
+        conds = [f"(({a}<=0)+({y}<=0)>0)" for a, y in self.h_zero]
+        lst = "&".join(f'IF({cd},{"IF(" + "+".join(conds[:j]) + ">0,\", \",\"\")&" if j else ""}"{c}","")'
+                       for j, (cd, c) in enumerate(zip(conds, self.cohorts)))
+        row("History: every past class has admitted and enrolled students", "History",
+            f'IF(({"+".join(conds)})=0,"OK",{NAR.template_formula(labels.HISTORY_ZERO, {"years": lst})})',
+            "OK")
         # budget [v0.6.2, Q-8e]: total aid by default, merit only when budget_basis is merit
         for s in S:
             sk = self.vals["sk"][(s, "middle")]
@@ -4249,7 +4825,7 @@ class Book:
             fp = f"IF({self.LV(s.name, 'pool_multiplier')}<>{pref},1,0)"
             msg = NAR.template_formula(labels.REPRO_LEVERS_DIFFER, {
                 "rates": fr, "awards": fa, "pool": f'IF({fp}=1,"differs","matches")'})
-            row("Reproduce: Levers admit rates, resolved awards (Middle) and pool multiplier equal the loaded values",
+            row("Reproduce: What-If admit rates, resolved awards (Middle) and pool multiplier equal the loaded values",
                 s.name, f'IF({fr}+{fa}+{fp}=0,"OK",{msg})', v)
         for s in self.S:
             sc = run.scen(s.name)
@@ -4310,14 +4886,14 @@ class Book:
         self.txt("README", r, 0, "Scenario workbook (prototype, spec v0.6.4): README", "title")
         r += 2
         sections = [
-            ("Purpose", "Scores the scenarios written on Levers with live formulas and shows the results with their "
+            ("Purpose", "Scores the scenarios written on the What-If sheet with live formulas and shows the results with their "
                         "uncertainty. It recommends nothing. Every figure that depends on the placeholder response "
                         "slopes carries '" + labels.RESPONSE_LABEL + "'."),
             ("Build", f"build {self.run.meta.get('build_id', '')}; data {self.run.meta.get('data_source', '')}; "
                       "see RunLog."),
-            ("How to use", "Change blue cells on Inputs and Levers; every sheet recalculates. A child scenario "
+            ("How to use", "Change blue cells on Inputs and the What-If sheet; every sheet recalculates. A child scenario "
                            "inherits each lever from its parent by formula (italic blue) until you type over it. Grey "
-                           "fill on Levers marks cells that differ from the parent. Sheets are protected without a "
+                           "fill on the What-If sheet marks cells that differ from the parent. Sheets are protected without a "
                            "password (Review > Unprotect Sheet)."),
             ("Overview and charts", "Overview (after this sheet): the headline figures of each scenario with what "
                                     "each means, every cell a formula on the Summary. Charts: eight charts of the "
@@ -4327,7 +4903,7 @@ class Book:
                                     "aid, C academic profile, D priority segment, E incentive, F what-if tables, G "
                                     "award distribution, H technical detail, then Definitions and Notes on method. "
                                     "Every label is plain text from the data dictionary; the code names stay in the "
-                                    "grey setting column on Inputs and Levers, the named ranges and the Ledgers."
+                                    "grey setting column on Inputs and the What-If sheet, the named ranges and the Ledgers."
                                     if not self.repro else
                                     "A reproduce build (validation only) has no Overview or charts; its labels are the "
                                     "same plain labels."),
@@ -4363,8 +4939,8 @@ class Book:
                       "mode only)." if self.repro else
                       "Live build: the Ledgers use the response yields and the tuition formula. Reproduce mode needs a "
                       "reproduce build (python -m sw.reproduce), which adds the Reproduce sheet.")),
-            ("Static and live", "Live: everything on History (rates), Response, Levers, the Ledgers, Summary, Trim, "
-                                "Distribution and Checks recalculates from Inputs and Levers. Static: cell counts "
+            ("Static and live", "Live: everything on History (rates), Response, What-If, the Ledgers, Summary, Trim, "
+                                "Distribution and Checks recalculates from Inputs and the What-If sheet. Static: cell counts "
                                 "(History data), the academic positions and step-size pairs on Distribution (from the "
                                 "cell data), the "
                                 "trim order (fixed at build from the first median threshold, protect_segment, the "
@@ -4409,7 +4985,7 @@ class Book:
             ("Not built here", "Anything deferred in DECISIONS.md."),
             ("Interface contract", "Named ranges (spec section 15 item 11; canonical names, no aliases): " + ", ".join(
                 rn for rn, _, _, _ in K.contract_table()) + ". The Summary ranges sit below its print area with the "
-                "pool strip's working values (not printed). AWARD_MATRIX is on Levers (resolved award); STEP_SIZES "
+                "pool strip's working values (not printed). AWARD_MATRIX is on the What-If sheet (resolved award); STEP_SIZES "
                 "is on Distribution. p_segment_goal_exact is Python only (the Summary shows a static copy)."),
             ("Handling", "Small cells are shown (small_cell_policy: " + cfg["client"]["small_cell_policy"]
              + "). Files go only to the client's named roles through the secure channel (methodology section 9). "
@@ -4429,6 +5005,7 @@ def write(run, path, sentinel=False):
     bk.write()
     if getattr(bk, "chart_inserts", None) is not None:
         CH.save(path, bk.chart_inserts, {"print": bk.chart_print, "overview_print_rows": bk.overview_last_row + 1,
+                                          "overview_print": bk.overview_print,
                                          "overview_cols": 2 + len(bk.S),
                                          "overview_widths": [40, 46] + [14] * len(bk.S)})
     layout = {"r0l": bk.r0l, "ltot": bk.ltot, "lblock": bk.lblock, "lstat": bk.lstat, "r0v": bk.r0v,
@@ -4442,11 +5019,17 @@ def write(run, path, sentinel=False):
               "srow": {k: v[0] for k, v in getattr(bk, "srow", {}).items()},
               "overview_cells": dict(getattr(bk, "overview_cells", {})),
               "chart_meta": list(getattr(bk, "chart_meta", [])),
+              "chart_label_rows": list(getattr(bk, "chart_label_rows", [])),   # [v0.6.7, item 1] one per page
               "strip_pos": dict(getattr(bk, "strip_pos", {})),
+              "display_marker_cells": list(getattr(bk, "display_marker_cells", [])),
+              # [v0.6.7, N5, item 8] printed client tables on the Summary: (first row, last row, first col, last col)
+              "client_tables": [(rows[0], rows[-1], c0, c1) for rows, c0, c1, _ in getattr(bk, "tables", [])],
+              "ct_hidden": list(getattr(bk, "ct_hidden", [])),                # class-table band-cut columns not printed
+              "history_zero_refs": list(getattr(bk, "h_zero", [])), "cohorts": list(getattr(bk, "cohorts", [])),
               "merit_band_rows": getattr(bk, "merit_band_rows", None),
               "chart_marker_cells": list(getattr(bk, "chart_marker_cells", [])),
               # R51-01 [v0.6.6]: every printed copy of the variation label (sheet, row, col; 0-based) and the label cell
-              "shock_copies": list(bk.shock_copies), "shock_cell": ("Summary",) + SHOCK_CELL,
+              "shock_copies": list(bk.shock_copies), "shock_cell": tuple(bk.shock_cell),
               "exact_status_row": getattr(bk, "exact_status_row", None)}
     return {"expected": bk.expected, "dump": bk.dump, "names": bk.names, "vals": bk.vals,
             "build_id": run.meta.get("build_id"), "layout": layout, "run": run}

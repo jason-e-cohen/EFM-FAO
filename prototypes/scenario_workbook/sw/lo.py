@@ -251,6 +251,13 @@ def is_title(c):
                 and str(c.fill.fgColor.rgb).upper().endswith("E8E8E8"))
 
 
+def _is_labline(c):
+    """[v0.6.7, item 1] The label line under a printed page's header (8-point grey text, sw/workbook.py "labline")."""
+    f = c.font
+    return bool(isinstance(c.value, str) and c.value and f is not None and f.sz and float(f.sz) == 8.0
+                and f.color is not None and isinstance(f.color.rgb, str) and f.color.rgb.upper().endswith("404040"))
+
+
 def _is_header(c):
     return bool(c.font is not None and c.font.b and c.border is not None and c.border.bottom is not None
                 and c.border.bottom.style)
@@ -297,7 +304,9 @@ def held_runs(src_ws, header_row, r1, maxc):
     reads labels.HOLD_POSITION (the held median and percentile columns of a strip). [[c, ...], ...]"""
     from . import labels
     H = labels.HOLD_POSITION
-    rows = [r for r in range(header_row + 1, r1 + 1) if src_ws.cell(r, 1).value not in (None, "")]
+    # [v0.6.7, N22] a footnote under the table (text in column A only, merged across) is not a table row
+    rows = [r for r in range(header_row + 1, r1 + 1) if src_ws.cell(r, 1).value not in (None, "")
+            and any(src_ws.cell(r, c).value not in (None, "") for c in range(3, maxc + 1))]
     if not rows:
         return []
     cols = [c for c in range(3, maxc + 1) if all(src_ws.cell(r, c).value == H for r in rows)]
@@ -510,7 +519,34 @@ def fit_heading_to_ab(ws, header_row, maxc=None):
     while c1 < (maxc or ws.max_column) and room - wcol(c1 + 1) >= 0:
         room -= wcol(c1 + 1)
         c1 += 1
-    right = sum(wcol(c) for c in range(3, c1 + 1)) - PAD_PT - GAP_PT
+    # [v0.6.7, item 1] the pages' columns, balanced: as many pages as the greedy fill needs, each about as wide, with
+    # explicit breaks, so the label line is copied over each page's columns (the repeated columns A:B hold only the
+    # title) and no page is left with a sliver that would make the copy many lines tall
+    last_c = maxc or ws.max_column
+    cap_w = 0.85 * PAGE_WIDTH_PT / MIN_SCALE - wcol(1) - wcol(2)
+    n_pages, c, used = 1, 3, 0.0
+    while c <= last_c:
+        if used and used + wcol(c) > cap_w:
+            n_pages, used = n_pages + 1, 0.0
+        used += wcol(c)
+        c += 1
+    total_w = sum(wcol(x) for x in range(3, last_c + 1))
+    bounds, cum, g0 = [], 0.0, 3
+    for x in range(3, last_c + 1):
+        mid = cum + wcol(x) / 2
+        k = min(n_pages - 1, int(mid / (total_w / n_pages))) if total_w else 0
+        if k > len(bounds) and x > g0:
+            bounds.append((g0, x - 1))
+            g0 = x
+        cum += wcol(x)
+    bounds.append((g0, last_c))
+    c1 = bounds[0][1] if n_pages > 1 else c1
+    groups = bounds[1:] if n_pages > 1 else []
+    right = sum(wcol(x) for x in range(3, c1 + 1)) - PAD_PT - GAP_PT
+    if groups:
+        from openpyxl.worksheet.pagebreak import Break
+        for _, g1 in [(3, c1)] + groups[:-1]:
+            ws.col_breaks.append(Break(id=g1))
     for m in list(ws.merged_cells.ranges):
         if m.min_row <= last and m.min_col == 1:
             ws.unmerge_cells(str(m))
@@ -540,14 +576,26 @@ def fit_heading_to_ab(ws, header_row, maxc=None):
             continue
         if c1 < 3:
             continue
+        lab = _is_labline(cell)
         cell.value = None
+        if lab:
+            for g0, g1 in groups:
+                gc = ws.cell(r, g0, text)
+                gc.font, gc.fill = copy(cell.font), copy(cell.fill)
+                gal = copy(cell.alignment)
+                gal.wrap_text, gal.vertical = True, "top"
+                gc.alignment = gal
+                if g1 > g0:
+                    ws.merge_cells(start_row=r, start_column=g0, end_row=r, end_column=g1)
         rc = ws.cell(r, 3, text)
         rc.font, rc.fill = copy(cell.font), copy(cell.fill)
         al = copy(cell.alignment)
         al.wrap_text, al.vertical = True, "top"
         rc.alignment = al
         ws.merge_cells(start_row=r, start_column=3, end_row=r, end_column=c1)
-        ws.row_dimensions[r].height = LINE_PT * size / 9.0 * lines_pt(text, right, bold, size) + 2
+        narrow = min([right] + [sum(wcol(x) for x in range(g0, g1 + 1)) - PAD_PT - GAP_PT for g0, g1 in groups]
+                     if lab else [right])
+        ws.row_dimensions[r].height = LINE_PT * size / 9.0 * lines_pt(text, narrow, bold, size) + 2
 
 
 def collapse_not_used(ws, maxc, nrows):
@@ -719,6 +767,10 @@ def _section_copy(src_ws, wb_out, shock_illustrative):
         wrap_overflow(ws, maxc, nrows)
         ws.print_area = f"A1:{ws.cell(1, maxc).column_letter}{nrows}"
         scale, across = page_setup(ws, maxc, header_row, nrows)
+        # [v0.6.7, item 1] the label line repeats with the header row on every page the section prints on
+        lab_row = next((r for r in range(1, (header_row or min(nrows, 4)) + 1) if _is_labline(ws.cell(r, 1))), None)
+        if lab_row:                               # a section without a table header repeats the label line alone
+            ws.print_title_rows = f"{lab_row}:{header_row or lab_row}"
         if across > 1:
             fit_heading_to_ab(ws, header_row, maxc)
         else:
@@ -785,6 +837,8 @@ def _xw_format(wb, cache, cell, num_format=None, align=None):
             d["bg_color"] = c
     if bd is not None and bd.bottom is not None and bd.bottom.style:
         d["bottom"] = 1
+    if bd is not None and bd.top is not None and bd.top.style:          # [v0.6.7, N38] the rule above a block
+        d["top"] = 1
     al = align or al
     if al is not None:
         if al.horizontal and al.horizontal != "general":
@@ -817,7 +871,27 @@ def _col_widths(src_ws):
     return widths
 
 
-def _transcribe(src_ws, wb, name, cache, clamp=False, rows=None, cols=None, values_only=False):
+def rich_map(xlsx):
+    """[v0.6.7, N12] Text with bold runs in the built workbook (labels with bold markup, written as rich strings):
+    plain text -> [(piece, bold)], so the render writes the same runs (a values copy keeps the plain text only)."""
+    import openpyxl
+    from openpyxl.cell.rich_text import CellRichText, TextBlock
+    out = {}
+    wb = openpyxl.load_workbook(xlsx, rich_text=True)
+    for name in ("Summary", "Overview"):
+        if name not in wb.sheetnames:
+            continue
+        for row in wb[name].iter_rows():
+            for cell in row:
+                v = cell.value
+                if isinstance(v, CellRichText):
+                    runs = [(b.text, bool(b.font is not None and b.font.b)) if isinstance(b, TextBlock) else (str(b), False)
+                            for b in v]
+                    out["".join(t for t, _ in runs)] = [(t, bd) for t, bd in runs if t]
+    return out
+
+
+def _transcribe(src_ws, wb, name, cache, clamp=False, rows=None, cols=None, values_only=False, rich=None):
     """Copy src_ws (openpyxl) into a new XlsxWriter sheet: values, formats, merges, widths and heights. clamp: show
     probability cells (format 0%) as 'under 5%' / 'over 95%' beyond those bounds, right-aligned (as _section_copy)."""
     from openpyxl.styles import Alignment
@@ -869,6 +943,15 @@ def _transcribe(src_ws, wb, name, cache, clamp=False, rows=None, cols=None, valu
                 ws.write_boolean(r - 1, c - 1, v, fmt)
             elif isinstance(v, (int, float)):
                 ws.write_number(r - 1, c - 1, v, fmt)
+            elif rich and str(v) in rich and len(rich[str(v)]) > 1:
+                bfmt = cache.setdefault(("rich_bold", id(fmt)), wb.add_format({"bold": True, "font_name": "Arial",
+                                                                               "font_size": 9}))
+                pfmt = cache.setdefault(("rich_plain", id(fmt)), wb.add_format({"font_name": "Arial",
+                                                                                "font_size": 9}))
+                parts = []
+                for t, b in rich[str(v)]:
+                    parts += [bfmt if b else pfmt, t]
+                ws.write_rich_string(r - 1, c - 1, *parts, fmt)
             else:
                 ws.write_string(r - 1, c - 1, str(v), fmt)
     return ws
@@ -893,6 +976,8 @@ def _page_from(src_ws, ws):
         ws.repeat_rows(nums[0] - 1, nums[-1] - 1)
     if src_ws.print_title_cols:
         ws.repeat_columns("A:B")
+    if src_ws.col_breaks.brk:                       # [v0.6.7] a section printed across pages: its column breaks
+        ws.set_v_pagebreaks([b.id for b in src_ws.col_breaks.brk])
     if src_ws.sheet_properties.pageSetUpPr is not None and src_ws.sheet_properties.pageSetUpPr.fitToPage:
         ws.fit_to_pages(src_ws.page_setup.fitToWidth or 1, src_ws.page_setup.fitToHeight or 0)
     elif src_ws.page_setup.scale:
@@ -903,7 +988,7 @@ def _page_from(src_ws, ws):
     ws.set_footer("&C" + (src_ws.oddFooter.center.text or ""), {"margin": pm.footer})
 
 
-def _render_book(path, rc_wb, sections_wb, spec, illustrative):
+def _render_book(path, rc_wb, sections_wb, spec, illustrative, rich=None):
     """The combined render workbook: Overview, Charts, the Summary sections, then hidden value sheets."""
     import xlsxwriter
     from . import charts as CH
@@ -911,13 +996,16 @@ def _render_book(path, rc_wb, sections_wb, spec, illustrative):
                                     "strings_to_urls": False})
     cache = {}
     ov_rows, ov_cols = spec["overview_print_rows"], spec["overview_cols"]
-    ws = _transcribe(rc_wb["Overview"], wb, "Overview", cache, clamp=illustrative, rows=ov_rows, cols=ov_cols)
+    ws = _transcribe(rc_wb["Overview"], wb, "Overview", cache, clamp=illustrative, rows=ov_rows, cols=ov_cols,
+                     rich=rich)
     for c, w in enumerate(spec["overview_widths"]):      # the build's widths (LibreOffice saves its own units)
         ws.set_column(c, c, w)
     ws.set_landscape()
     ws.set_paper(1)
     ws.fit_to_pages(1, 0)
-    ws.repeat_rows(2)                        # [v0.6.5] the column-heading row (row 3), not the first section title
+    op = spec["overview_print"]              # [v0.6.7, item 2] the table from a page break, its label line and header
+    ws.set_h_pagebreaks([op["break_row"]])                                # repeated on each page
+    ws.repeat_rows(op["label_row"], op["head_row"])
     ws.print_area(0, 0, ov_rows - 1, ov_cols - 1)
     ws.set_footer("&COverview: page &P of &N")
     pr = spec["print"]
@@ -931,7 +1019,7 @@ def _render_book(path, rc_wb, sections_wb, spec, illustrative):
     ws.set_print_scale(pr["scale"])
     ws.set_footer("&CCharts: page &P of &N")
     for sw_ in sections_wb.worksheets:
-        ws = _transcribe(sw_, wb, sw_.title, cache)
+        ws = _transcribe(sw_, wb, sw_.title, cache, rich=rich)
         _page_from(sw_, ws)
     for name in ("Summary", "Distribution"):              # the values the charts read; hidden, not printed
         ws = _transcribe(rc_wb[name], wb, name, cache, values_only=True)
@@ -968,7 +1056,7 @@ def render_summary_pdf(xlsx, out_dir, profile=None, keep_sections=None, keep_ren
         if spec is not None and "Overview" in wb.sheetnames:
             src = os.path.join(tmp, f"{stem}_render.xlsx")
             sections = openpyxl.load_workbook(only)
-            _render_book(src, wb, sections, spec, illustrative)
+            _render_book(src, wb, sections, spec, illustrative, rich=rich_map(xlsx))
             if keep_render:
                 shutil.copyfile(src, keep_render)
             pdf = _convert(src, out_dir, "pdf:calc_pdf_Export", profile=prof)

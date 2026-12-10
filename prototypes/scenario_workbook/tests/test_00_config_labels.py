@@ -31,7 +31,7 @@ def test_label_text():
     # [v0.6.5, O37] the public text (spec 0C), figures rounded to 3 decimals; no label under client
     assert labels.shock_label("public", 0.11828, 0.11, 0.04348, 3) == (
         "Year-to-year variation included: 0.11 from public ABA data on law school yields (fall 2011 to 2025 entering "
-        "classes) plus 0.043 for the uncertainty in a starting point built from 3 of your past classes; total 0.118.")
+        "classes) plus 0.043 for the uncertainty in a starting point built from 3 of your past classes; combined 0.118.")
     assert labels.shock_label("client", 0.1) == ""
     assert labels.SEGMENT_SHARE_LABEL == "Segment share assumed, not from client data"
     assert labels.RANGE_OUTCOME == "Likely range (90%)"                      # spec v0.6.4 CP-2

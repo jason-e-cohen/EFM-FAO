@@ -197,10 +197,11 @@ def test_overview_headline_targets(tmp_path):
     assert srow[("OUT-020", 0)] < srow[("OUT-020", 1)] and srow[("OUT-023", i25[0])] < srow[("OUT-020", 1)]
     wb = openpyxl.load_workbook(p, data_only=True)
     ws = wb["Summary"]
-    # [PD-1.1, C2] the synthetic scenarios include one with its own range, so the shared labels read "set per
-    # scenario" and Baseline's own range (Richmond's committed 130 to 148) shows in the section A rows
-    assert ws.cell(srow[("OUT-012", 0)] + 1, 1).value == DD.label("OUT-012", range=labels.RANGE_PER_SCENARIO)
-    assert ws.cell(srow[(DD.rid("p_class_below_range"), 0)] + 1, 1).value.endswith(f"({labels.RANGE_PER_SCENARIO})")
+    # [v0.6.7, PD11-01] the shared range labels carry no numbers; Baseline's own range (Richmond's committed 130 to
+    # 148) shows in the section A rows
+    assert ws.cell(srow[("OUT-012", 0)] + 1, 1).value == DD.label("OUT-012")
+    assert ws.cell(srow[(DD.rid("p_class_below_range"), 0)] + 1, 1).value == DD.lab("p_class_below_range")
+    assert not any(ch.isdigit() for ch in DD.label("OUT-012") + DD.lab("p_class_below_range"))
     assert (ws.cell(srow[("IN-144", 0)] + 1, 3).value, ws.cell(srow[("IN-145", 0)] + 1, 3).value) == (130, 148)
 
 
@@ -600,17 +601,22 @@ def test_incentive_case_rows_read_their_case(tmp_path):
             for j in range(len(names)):
                 want = dump[K.range_name(nm, "INC")][i][j]
                 got = ws.cell(r + 1, 3 + j).value
+                # [v0.6.7, item 4 E] no incentive, or a comparison that is not valid: "--"
+                sc = info["run"].scenarios[j]
+                if dump[K.range_name("incentive_valid", "INC")][1][j] != labels.INCENTIVE_VALID or \
+                        not (sc.bonus_usd is not None and sc.bonus_usd > 0):
+                    want = None
                 if want is None:
-                    assert got in (None, "")
+                    assert got == labels.DASH                       # [v0.6.7, item 3]
                 else:
                     assert close(got, want), (nm, k, names[j])
                     n += 1
-    assert n >= 18
+    assert n >= 12                       # [v0.6.7] fewer: invalid comparisons print "--"
 
 
 def test_richmond_shaped_overview_fits_two_pages(rs_wb, lo_profile, tmp_path):
     """[v0.6.6, BR-2] With Richmond's five targets (first median and 25th percentile headline), the Overview of the
-    Richmond-shaped build prints on at most two pages (test 10's limit, counted the same way)."""
+    Richmond-shaped build prints within test 10's limit, counted the same way ([v0.6.7, item 2]: three pages)."""
     from sw import lo
     from test_10_render import _pdf_pages
     book = str(tmp_path / "rs_render_book.xlsx")
@@ -622,4 +628,4 @@ def test_richmond_shaped_overview_fits_two_pages(rs_wb, lo_profile, tmp_path):
     p = str(tmp_path / "overview_only.xlsx")
     only.save(p)
     out = lo._convert(p, str(tmp_path / "ov"), "pdf:calc_pdf_Export", profile=lo_profile)
-    assert 1 <= _pdf_pages(out) <= 2, _pdf_pages(out)
+    assert 1 <= _pdf_pages(out) <= 3, _pdf_pages(out)

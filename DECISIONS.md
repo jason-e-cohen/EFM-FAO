@@ -4,6 +4,22 @@
 
 ## 1. Decisions by date
 
+### December 9, 2026 (Jason): polish pass reviewed; desktop Excel; polish fix pass (spec 0F)
+
+| Decision | IDs |
+|---|---|
+| Polish pass built (`Report_Polish_Build.md`; synthetic build `c5ba63146164`; suite 449 passed, 3 skipped with the fixture, 379 and 73 without; LibreOffice parity 0 mismatches) and reviewed (`Review_Polish_Build.md`: every named range in the main, held and reproduce builds equals `pd1-accepted`'s except the N36 wording; independent scans clean; PD11-01 and PD11-02 shown; three Medium and seventeen Low findings, none in a computed figure). Desktop Excel for Mac on `c5ba63146164`: 64,563 formula cells, 0 value mismatches, 0 at -999, 0 formula differences (`output/excel_check/c5ba63146164.json`), covering the rich text, banding, "--" formulas and the What-If rename. The builder's final sentinel was written only by the test suite (`output/phase2/`); a standard `--pdf --sentinel` build reproduced the same id for the check | Polish pass |
+| Mutation counts: the harness had counted a timeout as "caught". In the polish Excel run 9 of 210 catches were timeouts on a loaded machine; reruns caught 5 by tests, and the 4 survivors plus E122 were fixed with tests or dead-code removal (none declared equivalent). The run logs back to Phase 2.1 show no other timeouts, so earlier acceptances stand. Decision (Jason): a timeout gets its own status and never counts as caught; the two modes run one after the other on an otherwise idle machine (spec 0F item 4) | PP-14 |
+| Builder's choice 9 reversed: the class-target notice returns as a conditional sentence (spec 0F item 2). Choices 2 and 8 accepted as judgment calls; the rest accepted as built | PP-13, choices 1 to 14 |
+| PP-17: the plausible-span sentence states the span without pointing at figures: "If the admit plan is not adjusted, classes from 120 to 160 are plausible; the acceptable range is 130 to 148 and the ceiling 150" (client values from config) | PP-17 |
+| N47: the Overview's frozen panes held about 35 rows, leaving little room for the table. Option A: a new sheet, About These Figures, before the Overview holds key terms, scenarios and the narrative; the Overview freezes at its table header and column A (spec 0F item 1) | N47 |
+| PP-02: the prototype suppresses no small cell. A build refuses any client whose small-cell policy is not `none` until suppression is built; the guides say so. Richmond's policy is `none` (named roles; Nov 5) | PP-02 |
+| PP-03: the desktop Excel check takes the local config; without it every Richmond build would be refused | PP-03 |
+| Seven document disagreements resolved to the build (advisor, Dec 9): methodology F29 (allocation as PD-1.1 built it); spec 0B's chart-note rule marked superseded by 0E; spec sections 3 and 11 quote the new validity text; spec 0E item 4 F says "left off the printed copy"; spec section 2's target notice points to 0F; spec section 15 item 12 (a flagged range's chances are unavailable to a contract reader); `config/richmond.yaml` header comment defers to BR-10. Phase 5 has no build report; its record is the Nov 21 entry and the Phase 5 commit | Docs |
+| All other review findings (PP-01, PP-04 to PP-12, PP-15, PP-16, PP-18 to PP-20) go to the polish fix pass (spec 0F). Jason reviews `client_labels_review_v3.xlsx` and the PDF in parallel; his marks go into the fix pass if in hand, otherwise a short follow-up | PP-01 to PP-20 |
+
+**Next.** Checkpoint commit of the polish pass; the fix-pass builder (spec 0F); a reviewer; the desktop Excel for Mac check; tag `polish-accepted`. PD-2 waits on Richmond (OD-09, OD-18).
+
 ### December 8, 2026 (Jason): PD-1 accepted (with PD-1.1); review dispositions; polish pass scope
 
 | Decision | IDs |

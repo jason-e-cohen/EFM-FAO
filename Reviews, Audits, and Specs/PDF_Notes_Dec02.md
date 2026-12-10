@@ -117,3 +117,7 @@ End of notes (Dec 3, dictation 5).
 
 - **N45 [P] Chance chart.** A chance that does not apply is left out of the chart, not shown as "#N/A" (desktop Excel screenshots, Dec 6). Spec 0E item 5.
 - **N46 [P] Sheet name.** The Levers sheet becomes "What-If". Spec 0E item 9.
+
+## Added Dec 9
+
+- **N47 [S] Overview navigation.** The frozen area above the table is too tall to scroll the table comfortably. Decision (Jason, option A): a separate About These Figures sheet before the Overview; the Overview freezes at its table header and column A. Spec 0F item 1.

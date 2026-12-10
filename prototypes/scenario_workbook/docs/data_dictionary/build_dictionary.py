@@ -84,7 +84,8 @@ NUM_RE = re.compile(r"(?<![A-Za-z0-9_.])\d(?:[\d,]*\d)?(?:\.\d+)?(?![A-Za-z0-9])
 # approximation thresholds), and the public ABA 509 years behind s_year in the year-to-year variation label (fall 2011
 # to 2025; spec 0C), and 1.0 for an application multiple equal to the base year (spec 0C P5-1 labels). Never a client or
 # fixture figure; ordinals such as 25th are not numbers here.
-ALLOWED_NUMBERS = {"0", "1", "1.0", "5", "20", "30", "90", "95", "0.5", "0.25", "0.75", "1,000", "509", "2011", "2025"}
+ALLOWED_NUMBERS = {"0", "1", "1.0", "5", "12", "20", "30", "90", "95", "0.5", "0.25", "0.75", "1,000", "509", "2011",
+                   "2025"}  # [v0.6.7] 12 and 5: the worked example in the net-margin definition (spec 0E item 4)
 
 
 def rid_hits(text):
@@ -297,14 +298,106 @@ def write_review(rows, path=REVIEW_PATH, ref="HEAD"):
     return path, len(shown)
 
 
+def since_labels(path):
+    """[v0.6.7, item 7] The labels and definitions of an earlier review workbook (its revised text, the text that was
+    reviewed), by id."""
+    import openpyxl
+    wb = openpyxl.load_workbook(path, read_only=True)
+    ws = wb.worksheets[0]
+    it = ws.iter_rows(values_only=True)
+    head = [str(h or "") for h in next(it)]
+    lab = head.index("revised label") if "revised label" in head else head.index("new label")
+    dfn = head.index("revised definition") if "revised definition" in head else head.index("definition")
+    jc = head.index("Jason") if "Jason" in head else None
+    out = {}
+    for r in it:
+        if not r or not r[0]:
+            continue
+        out[str(r[0])] = (str(r[lab] or ""), str(r[dfn] or ""), str(r[jc] or "") if jc is not None else "")
+    return out
+
+
+def next_review_path(since):
+    """output/client_labels_review_v{n+1}.xlsx after an earlier review file named ..._v{n}.xlsx."""
+    import re
+    m = re.search(r"_v(\d+)\.xlsx$", since)
+    n = int(m.group(1)) + 1 if m else 2
+    return os.path.join(ROOT, "output", f"client_labels_review_v{n}.xlsx")
+
+
+def write_review_since(rows, since, path=None):
+    """[v0.6.7, item 7] The label review against an earlier review workbook: per client-visible row the label and
+    definition as reviewed then and as now (bold markup shown as **...**), and what changed; rows dropped since are
+    listed at the end. Sorted as the workbook prints them."""
+    import xlsxwriter
+    prev = since_labels(since)
+    path = path or next_review_path(since)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    wb = xlsxwriter.Workbook(path)
+    wb.set_properties({"title": "Client labels for review", "created": datetime.datetime(2026, 1, 1)})
+    ws = wb.add_worksheet("Labels")
+    F = {"font_name": "Arial", "font_size": 9, "text_wrap": True, "valign": "top"}
+    head = wb.add_format(dict(F, bold=True, bg_color="#D9E1F2", border=1))
+    body = wb.add_format(F)
+    chg = wb.add_format(dict(F, bg_color="#FFF2CC"))
+    cols = [("id", 9), ("section", 7), ("tier", 10), ("order", 7), ("label in review", 40), ("label now", 44),
+            ("definition in review", 50), ("definition now", 56), ("changed", 14), ("review note", 24),
+            ("setting (code name)", 24), ("status", 10)]
+    for j, (c, w) in enumerate(cols):
+        ws.write(0, j, c, head)
+        ws.set_column(j, j, w)
+    shown = [r for r in rows if r["client_safe"] == "Y" or r["client_label_status"] == "drafted"
+             or r["excel_location"].startswith(("Inputs", "'What-If'", "Summary", "Overview", "Charts"))
+             or r["id"] in prev]
+    tr = {"headline": 0, "standard": 1, "technical": 2}
+    shown.sort(key=lambda r: (r["client_section"], tr.get(r["client_tier"], 9), float(r["client_order"] or 1e9),
+                              r["id"]))
+    i = 0
+    counts = {"label": 0, "definition": 0, "new row": 0, "dropped": 0}
+    for r in shown:
+        i += 1
+        ol, od, note = prev.get(r["id"], ("(new row)", "", ""))
+        if r["id"] not in prev:
+            what = "new row"
+        else:
+            what = ", ".join(x for x, a, b in (("label", ol, r["client_label"]), ("definition", od,
+                                                                                  r["client_definition"])) if a != b)
+        for k in ("label", "definition", "new row"):
+            counts[k] += k in what.split(", ")
+        vals = [r["id"], r["client_section"], r["client_tier"], r["client_order"], ol, r["client_label"], od,
+                r["client_definition"], what or "none", note, r["analyst_name"], r["client_label_status"]]
+        for j, v in enumerate(vals):
+            ws.write_string(i, j, v, chg if (what and j in (5, 7)) else body)
+    ids = {r["id"] for r in rows}
+    for rid, (ol, od, note) in sorted(prev.items()):
+        if rid in ids:
+            continue
+        i += 1
+        counts["dropped"] += 1
+        for j, v in enumerate([rid, "", "", "", ol, "(dropped)", od, "", "dropped", note, "", ""]):
+            ws.write_string(i, j, v, body)
+    ws.freeze_panes(1, 1)
+    ws.autofilter(0, 0, i, len(cols) - 1)
+    wb.close()
+    return path, len(shown), counts
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--check", action="store_true", help="exit 1 if Data_Dictionary.md differs from a fresh render")
     ap.add_argument("--review", action="store_true",
                     help="also write output/client_labels_review.xlsx (old text from git HEAD; spec 0B CP-1)")
+    ap.add_argument("--since", metavar="XLSX",
+                    help="with --review: compare with an earlier review workbook (its revised text) and write the next "
+                         "version, for example --since output/client_labels_review_v2.xlsx writes ..._v3.xlsx")
     a = ap.parse_args(argv)
     rows = load()
-    if a.review:
+    if a.review and a.since:
+        since = a.since if os.path.isabs(a.since) else os.path.join(ROOT, a.since)
+        path, n, counts = write_review_since(rows, since)
+        print(f"{n} client-visible rows -> {os.path.relpath(path, ROOT)}; changed since {os.path.basename(since)}: "
+              + ", ".join(f"{k} {v}" for k, v in counts.items()))
+    elif a.review:
         path, n = write_review(rows)
         print(f"{n} client-visible rows -> {os.path.relpath(path, ROOT)}")
     md = render_markdown(rows)

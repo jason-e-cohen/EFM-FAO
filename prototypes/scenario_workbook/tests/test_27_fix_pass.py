@@ -107,7 +107,7 @@ def test_hold_replaces_every_median_and_percentile_figure(hold_wb, main_wb):
     outcome = [t for t in narr if isinstance(t, str) and t.startswith("Expected class ")]
     assert len(outcome) == nS
     for t in outcome:
-        assert H in t and t.count("cushion") == 1 and "Median GPA" in t        # [v0.6.6, 0D] GPA shows
+        assert H in t and t.count("net margin") == 1 and "Median GPA" in t      # [v0.6.6, 0D] GPA shows; 0E net margin
     # everything not held equals the unheld build: the layouts match row for row (a held figure is replaced, never
     # removed), so compare every number in the rows both builds label alike
     assert len(lab) == len(labm)
@@ -182,10 +182,12 @@ def test_one_margin_per_event(main_wb):
     from sw.workbook import ordinal
     for q, t in targets:
         if q != 0.5:                       # Phase 5: the percentile cushion, counted in swaps (Notes on method)
-            assert any(a.startswith(f"{ordinal(q)} percentile cushion at") and f" {t:g}:" in a for a in texts)
-    notes = " ".join(str(ws.cell(r, 2).value) for r in range(1, ws.max_row + 1) if lab[r] == "Cushion")
+            # [v0.6.7, item 4 C] "Net margin" labels
+            assert any(a.startswith(f"Net margin at the {ordinal(q)} percentile") and f"(at {t:g})" in a
+                       for a in texts)
+    notes = " ".join(str(ws.cell(r, 2).value) for r in range(1, ws.max_row + 1) if lab[r] == "Net margin")
     assert labels.PCT_MARGIN_SWAPS in notes
-    assert any(a.startswith("Median cushion at") for a in texts)
+    assert any(a.startswith("Net margin above median (at ") for a in texts)
     cols = K.strip_columns(run.cfg)["class_table"]
     assert not any(c.startswith(("margin_q0.5", "p_pct_q0.5")) for c in cols)
     assert sum(c.startswith("margin_q") for c in cols) == sum(q != 0.5 for q, _ in targets)
@@ -369,6 +371,8 @@ def test_legend_in_plain_words(main_wb, hold_wb):
         rows = []
         for r in range(r0 + 1, ws.max_row + 1):
             a = lab[r]
+            if a and r == r0 + 1 and a.startswith(labels.RESPONSE_LABEL):
+                continue                                   # [v0.6.7, item 1] the section's label line
             if not a or str(ws.cell(r, 1).fill.fgColor.rgb).upper().endswith("E8E8E8"):
                 break
             rows.append((a, str(ws.cell(r, 2).value or "")))
@@ -529,8 +533,8 @@ def test_hold_in_python(tmp_path):
         floor_held = cfg["score"]["floor"] in K.held_ts(cfg)                  # F-1: the count below the floor
         # [v0.6.6, 0D] the score medians are held; the GPA median shows with its cushion
         assert t.count(H) == len(cfg["score"]["median_thresholds"]) + floor_held
-        assert t.count("cushion") == 1 and "Median GPA" in t.split("cushion")[0][-40:]
-        assert "cushion" in NAR.outcome(run0, K.compute(run0), s)
+        assert t.count("net margin") == 1 and "Median GPA" in t.split("net margin")[0][-40:]
+        assert "net margin" in NAR.outcome(run0, K.compute(run0), s)
     cols = K.strip_columns(cfg)["class_table"]
     assert [c for c in cols if c.startswith("margin_q")] == [f"margin_q{q:g}_{t:g}" for q, t in
                                                              risk.pct_targets(cfg) if q != 0.5]
@@ -555,3 +559,9 @@ def test_hold_in_python(tmp_path):
     ws = openpyxl.load_workbook(paths[True])["Summary"]
     hc = [c for row in ws.iter_rows() for c in row if c.value == H]
     assert len(hc) > 500 and all(c.alignment.indent == 1 and c.alignment.horizontal == "left" for c in hc)
+    # [v0.6.7, item 4 F] the printed display copies carry the hold text itself (choice 11), never a copy formula:
+    # every cell whose value reads the hold text is that text, in the hold format
+    wv = openpyxl.load_workbook(paths[True], data_only=True)["Summary"]
+    shown = [(c.row, c.column) for row in wv.iter_rows() for c in row if c.value == H]
+    assert all(ws.cell(r, c).value == H for r, c in shown), [ws.cell(r, c).coordinate for r, c in shown
+                                                             if ws.cell(r, c).value != H][:5]

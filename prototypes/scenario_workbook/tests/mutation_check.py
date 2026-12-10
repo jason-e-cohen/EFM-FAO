@@ -72,7 +72,7 @@ EXCEL_TESTS = ["test_03_excel_equals_python.py", "test_06_reproduce.py", "test_0
                "test_10_render.py",
                "test_09_reconciliation.py", "test_18_v06_blocks.py", "test_23_above_floor.py",
                "test_26_marker_excel.py", "test_27_fix_pass.py", "test_29_charts.py", "test_30_two_part_s.py",
-               "test_32_pd1.py", "test_33_pd11.py"]
+               "test_32_pd1.py", "test_33_pd11.py", "test_34_polish.py"]
 DESELECT = []          # node-id prefixes passed to pytest --deselect (set from the command line)
 
 # (id, source, file, old, new, description). `old` must occur exactly once in the file.
@@ -1261,6 +1261,24 @@ def _retarget11(lst):
 
 MUTANTS = _retarget11(MUTANTS) + PD11_MUTANTS
 EXCEL_MUTANTS = _retarget11(EXCEL_MUTANTS) + PD11_EXCEL_MUTANTS
+
+# Polish pass [spec 0E]: its mutants, and earlier mutants retargeted with the same intent where the polish pass rewrote
+# their target text (tests/mutants_polish.py)
+from mutants_polish import POLISH_EXCEL_MUTANTS, POLISH_MUTANTS, RETARGETED_POLISH  # noqa: E402
+
+
+def _retarget_polish(lst):
+    out = []
+    for m in lst:
+        if m[0] in RETARGETED_POLISH:
+            o, n, note = RETARGETED_POLISH[m[0]]
+            m = (m[0], m[1], m[2], o, n, f"{m[5]} [retargeted in the polish pass: {note}]")
+        out.append(m)
+    return out
+
+
+MUTANTS = _retarget_polish(MUTANTS) + POLISH_MUTANTS
+EXCEL_MUTANTS = _retarget_polish(EXCEL_MUTANTS) + POLISH_EXCEL_MUTANTS
 
 # Survivors accepted because they cannot change any result on valid input: id -> reason. Empty unless a run shows
 # a survivor that meets that bar.

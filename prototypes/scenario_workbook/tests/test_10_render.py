@@ -103,7 +103,9 @@ def layout_problems(sections_path):
                 text_nb = nb is not None and isinstance(nb.value, str) and nb.value != ""
                 lines = lo.line_widths(cell.value, cap, bold, size) if wrap else [lo.text_pt(cell.value, bold, size)]
                 avail = max(1, int(h // (LINE_PT * size / 9.0))) if wrap else 1
-                room = cap - (CLEAR_PT if text_nb else 0.0)
+                # [v0.6.7, item 1] a label-line copy wraps inside its merged cells, so the next page's copy beside it
+                # needs no clearance
+                room = cap - (CLEAR_PT if text_nb and not (wrap and lo._is_labline(cell)) else 0.0)
                 if len(lines) > avail or max(lines) > room:
                     bad.append((title, cell.coordinate, cell.value[:60], len(lines), avail, round(max(lines)),
                                 round(room)))
@@ -129,7 +131,7 @@ def test_render_summary_pdf(main_wb, lo_profile):
     for rn in ("SUM_CLASS_MEAN", "PS_POOL_STRIP", "SUM_P_PCT_Q_T"):
         (_, coord), = list(main_wb["values"].defined_names[rn].destinations)
         r = int("".join(ch for ch in coord.split(":")[0] if ch.isdigit()))
-        assert (r > last) == rn.startswith("SUM_"), rn       # contract ranges below; the strips stay printed
+        assert r > last, rn          # [v0.6.7, item 4 F] contract ranges and strips below; the print shows copies
     # Phase 4.2: each section title's grey fill runs across the section's printed columns
     wb = openpyxl.load_workbook(keep)
     filled = 0
@@ -218,23 +220,24 @@ def test_section_layout_without_libreoffice(py_sections):
         # Phase 4.2 (E141): the header's shock label is merged across the scenario columns, in the workbook and in
         # the first section, so it reads on one line (unmerged, the wrap pass stacks it in column C)
         first = openpyxl.load_workbook(p).worksheets[0]
-        r_sh = next(r for r in range(1, 6) if first.cell(r, 1).value == labels.RESPONSE_LABEL)
-        span = lo._merged_at(first)[0].get((r_sh, 3))
+        # [v0.6.7, item 1] the header's label line is merged from column A across the scenario columns
+        r_sh = next(r for r in range(1, 6) if str(first.cell(r, 1).value or "").startswith(labels.RESPONSE_LABEL))
+        span = lo._merged_at(first)[0].get((r_sh, 1))
         assert span and span[1] - span[0] >= 3, (hold, span)
-        assert any(m.min_row == r_sh and m.min_col == 3 and m.max_col >= 6 for m in src.merged_cells.ranges)
+        assert any(m.min_row == r_sh and m.min_col == 1 and m.max_col >= 6 for m in src.merged_cells.ranges)
         # the workbook's own title rows carry the fill across the scenario columns
         trows = [r for r in range(1, src.max_row + 1) if lo.is_title(src.cell(r, 1))]
         assert len(trows) >= 10 and all(lo.is_title(src.cell(r, 4)) for r in trows)
         from sw import dictionary as DD
         ct = next(ws for t, ws in secs.items() if t == lo.page_title("F. " + DD.label("OUT-115")))     # v0.6.5
         hr = next(r for r in range(2, ct.max_row + 1) if lo._is_header(ct.cell(r, 1)))
-        sc = next(c for c in range(1, ct.max_column + 1) if ct.cell(hr, c).value == DD.label("OUT-128"))
-        assert all(ct.cell(r, sc).alignment.indent == 1 for r in range(hr + 1, ct.max_row + 1)
-                   if isinstance(ct.cell(r, sc).value, str) and ct.cell(r, sc).value)
-        # [v0.6.5, P5-2] the 'not applicable' status stays on one line; the class table, printed across pages, carries
-        # only its question in A:B (continued pages repeat A:B) and the rest of the title and the notes from column C
-        na = [r for r in range(hr + 1, ct.max_row + 1) if ct.cell(r, sc).value == labels.CT_NOT_APPLICABLE]
-        assert na and all((ct.row_dimensions[r].height or lo.LINE_PT) <= lo.LINE_PT + 0.01 for r in na)
+        # [v0.6.7, item 4 F] the printed class-size table has no status or expected-class column; an unreachable row
+        # prints "--" in its figure cells, explained once in the footnote
+        heads = [ct.cell(hr, c).value for c in range(1, ct.max_column + 1)]
+        assert DD.label("OUT-128") not in heads and DD.label("OUT-117") not in heads
+        # (the "--" rule itself: test 3 compares every display cell with Python)
+        text = [str(ct.cell(r, c).value) for r in range(1, ct.max_row + 1) for c in range(1, ct.max_column + 1)]
+        assert any(t.startswith(labels.CT_FOOTNOTE[:40]) for t in text)
         full = "F. " + DD.label("OUT-115")
         assert ct.cell(1, 1).value == lo.page_title(full, cap=45) == "F. What does a smaller class cost?"
         assert ct.cell(1, 3).value and full.endswith(ct.cell(1, 3).value)
@@ -352,7 +355,7 @@ def test_render_overview_and_charts(main_wb, lo_profile, tmp_path):
     """Spec v0.6.4 CP-4 to CP-6: the PDF opens with the Overview, then the charts, then the Summary sections. The
     render workbook (output/phase4/Summary_render_book.xlsx) has Overview and Charts as its first two sheets, both
     visible, the section sheets after them, and the value sheets the charts read hidden; it carries the nine charts.
-    The Overview prints on at most two pages (counted in a PDF of the Overview alone); its probabilities beyond 5% and
+    The Overview prints on at most three pages (counted in a PDF of the Overview alone); its probabilities beyond 5% and
     95% read 'under 5%' and 'over 95%' while the variation is illustrative. The charts print at lo.MIN_SCALE or larger
     and fit the page width at LibreOffice's column widths."""
     import zipfile
@@ -378,13 +381,20 @@ def test_render_overview_and_charts(main_wb, lo_profile, tmp_path):
     total = sum(lo.col_pt(widths.get(c, 8.43)) for c in range(1, used + 1))
     assert total * ch.page_setup.scale / 100 <= lo.PAGE_WIDTH_PT, (total, ch.page_setup.scale)
     ov = wb["Overview"]
-    assert ov.print_title_rows == "$3:$3"         # [v0.6.5] the column-heading row repeats, not the first section title
+    # [v0.6.7, items 1 and 2] the label line and the column-heading row repeat on each table page; the title, then a
+    # page break before the table
+    m = re.match(r"^\$(\d+):\$(\d+)$", str(ov.print_title_rows))
+    assert m, ov.print_title_rows
+    lr, hr = int(m.group(1)), int(m.group(2))
+    assert str(ov.cell(lr, 1).value).count(labels.RESPONSE_LABEL) == 1 and ov.cell(hr, 1).value == "Figure"
+    assert ov.cell(1, 1).value == "Overview: Scenarios at a Glance"
+    assert [b.id for b in ov.row_breaks.brk] == [lr - 1], [b.id for b in ov.row_breaks.brk]
     texts = [ov.cell(r, c).value for r in range(1, ov.max_row + 1) for c in range(3, ov.max_column + 1)]
     assert labels.PROB_UNDER in texts                                 # the synthetic GPA median is under 5%
     probs = [ov.cell(r, c) for r in range(1, ov.max_row + 1) for c in range(3, ov.max_column + 1)
              if ov.cell(r, c).number_format == "0%" and isinstance(ov.cell(r, c).value, (int, float))]
     assert probs and all(0.05 <= x.value <= 0.95 for x in probs)       # the rest are clamped to text
-    # the Overview alone, through LibreOffice: at most two pages
+    # the Overview alone, through LibreOffice: at most three pages ([v0.6.7, item 2])
     only = openpyxl.load_workbook(book)
     for n in list(only.sheetnames):
         if n != "Overview":
@@ -392,4 +402,4 @@ def test_render_overview_and_charts(main_wb, lo_profile, tmp_path):
     p = str(tmp_path / "overview_only.xlsx")
     only.save(p)
     out = lo._convert(p, str(tmp_path / "ov"), "pdf:calc_pdf_Export", profile=lo_profile)
-    assert 1 <= _pdf_pages(out) <= 2, _pdf_pages(out)
+    assert 1 <= _pdf_pages(out) <= 3, _pdf_pages(out)
