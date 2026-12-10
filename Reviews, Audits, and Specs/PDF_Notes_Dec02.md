@@ -121,3 +121,15 @@ End of notes (Dec 3, dictation 5).
 ## Added Dec 9
 
 - **N47 [S] Overview navigation.** The frozen area above the table is too tall to scroll the table comfortably. Decision (Jason, option A): a separate About These Figures sheet before the Overview; the Overview freezes at its table header and column A. Spec 0F item 1.
+
+## Jason's notes on build 067384196fbb (Dec 10)
+
+Labels: Jason reviewed label review v3 and v4 and accepts both as they stand; no marks.
+
+- **JL-1 [S] Charts readable.** Y axes are too compressed to show differences between scenarios. Charts need not start at zero where that is honest; give the value axis enough granularity to separate scenarios, and render charts larger, across more pages if needed. Applies to every chart. Spec 0G item 12.
+- **JL-2 [S] The label line.** Remove the analyst boilerplate ("Response based on client-input. Year-to-year variation included: 0.11 ...") here and everywhere; where a statement must stay, write it for leadership. Spec 0G item 13 (amends the CLAUDE.md label rule).
+- **JL-3 [P] Build id.** An internal reference; keep it off client-facing pages. Spec 0G item 14.
+- **JL-4 [S] Date.** A date line on the Overview and Summary so editions (about every two weeks) can be referred to by date and compared over time. Spec 0G item 14.
+- **JL-5 [P] "Scenarios in words"** becomes "Scenario Descriptions". Spec 0G item 15.
+- **JL-6 [P] Baseline description** reads "Baseline is the parent scenario from which the others are built." Spec 0G item 15.
+- **JL-7 [P] (advisor, from the screenshots)** The printed page header repeats the page title ("Summary of the Proposed Scenarios" twice); the page header carries the preparation date instead. Spec 0G item 14.

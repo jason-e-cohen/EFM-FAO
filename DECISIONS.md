@@ -4,6 +4,16 @@
 
 ## 1. Decisions by date
 
+### December 10, 2026, later (Jason): labels accepted; PDF notes JL-1 to JL-7 (spec 0G items 12 to 16)
+
+| Decision | IDs |
+|---|---|
+| Label review v3 and v4 accepted as they stand; no marks | Labels |
+| Charts readable: line charts on fitted axes without a forced zero; the class and revenue bar charts become dot-and-whisker charts on fitted axes (advisor's call: a bar's length is its value, so a bar chart that does not start at zero would mislead a reader; Jason can reverse it); larger charts, at most two per page, more pages acceptable | JL-1 |
+| The analyst label line leaves client-facing pages. In its place, one plain-language statement per page built from the parts that apply (spec 0G item 13); the technical detail moves to What shapes these figures and Notes on method. This amends the label rule in CLAUDE.md (V27-41): the response assumption is still stated on every response-dependent page, in plain words; "Response based on client-input" stays in code, the Ledger, technical sheets and Notes on method | JL-2 |
+| Build id off client pages; "Prepared {date}" on About These Figures, Overview and Summary and in the page header (replacing the repeated title), from `--prepared` (default the build day); "Applications to date as of {date}" when set. Edition-to-edition comparison deferred | JL-3, JL-4, JL-7 |
+| "Scenario Descriptions" replaces "Scenarios in words"; Baseline reads "Baseline is the parent scenario from which the others are built." | JL-5, JL-6 |
+
 ### December 10, 2026 (Jason): polish fix pass reviewed; desktop Excel; final polish follow-up (spec 0G)
 
 | Decision | IDs |
@@ -299,7 +309,7 @@ Source: `Reviews, Audits, and Specs/Audit_Session_B_Design_Report.md`. Applied i
 - No mixing of one client's confidential information into another client's work, including pooled priors.
 
 ## 3. Deferred (decided not now; do not build or spec as active scope)
-Undergraduate wording of the year-to-year variation label (IPEDS source, keyed to `client.vertical`; first undergraduate client; Dec 3); net-price yield response; goal-seek helper and schedule authoring layer; dashboard views (add-on after the workbook); `MultiYear`, `Trajectory`, `ntr_horizon` in the evaluator, `discount_all`; the simulation sheet; per-state segments, MSAs and ZIP3 below the single segment; USNWR planner feed; Slate-based pool pacing; admit-rate dimension in the optimizer; marginal-admit yield; methodology sections frozen in v2.8 (price-test design and screen re-run, moderator discovery, increases-only evaluation, batch scoring, consumer ZIP module, boosted challenger, worlds W12 to W15 and W19 to W21L).
+Edition-to-edition comparison of workbooks (Dec 10); undergraduate wording of the year-to-year variation label (IPEDS source, keyed to `client.vertical`; first undergraduate client; Dec 3); net-price yield response; goal-seek helper and schedule authoring layer; dashboard views (add-on after the workbook); `MultiYear`, `Trajectory`, `ntr_horizon` in the evaluator, `discount_all`; the simulation sheet; per-state segments, MSAs and ZIP3 below the single segment; USNWR planner feed; Slate-based pool pacing; admit-rate dimension in the optimizer; marginal-admit yield; methodology sections frozen in v2.8 (price-test design and screen re-run, moderator discovery, increases-only evaluation, batch scoring, consumer ZIP module, boosted challenger, worlds W12 to W15 and W19 to W21L).
 
 ## 4. Open decisions and questions
 | ID | Question | Who |
