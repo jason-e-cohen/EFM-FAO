@@ -4,6 +4,29 @@
 
 ## 1. Decisions by date
 
+### December 17, 2026 (Jason): dashboard governance and Jason's answers on the plan (dashboard track, DB-7 to DB-13)
+
+| Decision | IDs |
+|---|---|
+| Governance gate for D6 mostly settled: Cat has signed off the hosting; the small-cell sign-off stands (O40 closed); the rule for files and public material in `CLAUDE.md` (files to named roles through the secure channel; public and marketing material on the default rule) is confirmed for this project (O43 closed). The two remaining items were settled the same day (DB-12, DB-13); the gate is passed for governance, and D6 now waits only on PD-2 and D5 | DB-7 |
+| Richmond's users may save scenarios on the dashboard (DB-OD-3 closed). Advisor default until S7 settles it: a saved scenario stays in Richmond's workspace, marked as saved by the client with its author and date, and enters a published edition only when the analyst publishes it | DB-8 |
+| Accounts: named Richmond roles only, as needed, about 3 to 5. Frankel branding | DB-9 |
+| Editions: weekly or every two weeks during the cycle; old editions stay visible for the enrollment cycle, at most one year | DB-10 |
+| PDF export of a dashboard view is in v1 (client-side, as in the 509 shell; no server rendering, so DB-5's note on Next.js stands). Wireframe format left to the advisor; recommendation: text wireframes in S7 (reviewable and diffable), then a Design artifact of views 2 and 3 for Jason's markup when S7 nears sign-off | DB-11 |
+| BR-10 extended (DB-OD-1 closed): Richmond's cell aggregates and the ledger's outputs may be stored in Richmond's own Supabase project and shown on the authenticated dashboard to its named roles. Source files stay on Jason's Mac in `~/client_data/richmond/`; nothing student-level; no web searches, public material or other clients' work (`CLAUDE.md`, Rules) | DB-12 |
+| Hosting stays as DB-5 (DB-OD-4 closed): a new Supabase project and Vercel, Frankel domain and branding; no move to Frankel's own AWS account. The D2 spike compares a Vercel Python function with a container service only | DB-13 |
+
+### December 17, 2026 (Jason): dashboard track (DB-1 to DB-6)
+
+| Decision | IDs |
+|---|---|
+| The dashboard becomes active scope (it had been deferred until after the workbook, Nov 16; roadmap section 4 and phase 4). Views in v1: view 2 (scenario evaluator), view 3 (policy grid with step sizes), the method and lineage panel, and a list of dated editions. Views 1, 4 and 5 need the estimation pipeline and stay later | DB-1 |
+| Order: read-only published editions first (option A: each build's interface-contract outputs exported, loaded and shown), then live what-ifs (option C: lever edits sent to a Python service that runs the same `sw/` ledger; seconds are acceptable, not instant). Live what-ifs are part of the current build, later in its sequence. A second implementation of the ledger in the browser (option B) is not built: one evaluator | DB-2 |
+| Spec S7 (`Spec_Dashboard_S7_v0.1.md`) is written now by a new advisor session for the dashboard track, in parallel with the workbook track; building starts after `polish-accepted` | DB-3 |
+| Scenario 4 may appear on the dashboard: the Nov 18 exception is extended to Richmond's own Supabase project and the authenticated dashboard, for the same named roles (`CLAUDE.md`, Rules) | DB-4 |
+| Stack (advisor's recommendation, Jason agreed to reuse unless it has real limits): fork the ABA 509 dashboard shell (React, Vite, Supabase Auth, row-level security, Frankel styles, Vercel) into `dashboard/app/` in this repository, so the compute service can import `sw/`. A separate Supabase project, never the public 509 one. Known gaps: the 509 repository has no test suite (the dashboard needs one, parity included); Supabase edge functions do not run Python, so the compute host is decided by a short spike (a Vercel Python function or a container service; package size, cold start, latency and data access). Next.js would add server rendering, which an authenticated dashboard does not need; revisit only if server-side PDF rendering or heavy server logic becomes necessary | DB-5 |
+| Track lanes: the original advisor session keeps the workbook track (spec 0H, `polish-accepted`, PD-2); the new session owns the dashboard track (S7, `dashboard/`, entries tagged DB). Handoff: `Reviews, Audits, and Specs/Handoff_Dashboard_Kickoff_Dec17.md`; plan on the Whiteboard "EFA + FAO dashboard plan" (https://claude.ai/artifact/VnUL4MgqaBTdiFryCfxXih) | DB-6 |
+
 ### December 17, 2026 (Jason): final follow-up reviewed; last polish fixes (spec 0H)
 
 | Decision | IDs |
@@ -321,7 +344,7 @@ Source: `Reviews, Audits, and Specs/Audit_Session_B_Design_Report.md`. Applied i
 - No mixing of one client's confidential information into another client's work, including pooled priors.
 
 ## 3. Deferred (decided not now; do not build or spec as active scope)
-Edition-to-edition comparison of workbooks (Dec 10); undergraduate wording of the year-to-year variation label (IPEDS source, keyed to `client.vertical`; first undergraduate client; Dec 3); net-price yield response; goal-seek helper and schedule authoring layer; dashboard views (add-on after the workbook); `MultiYear`, `Trajectory`, `ntr_horizon` in the evaluator, `discount_all`; the simulation sheet; per-state segments, MSAs and ZIP3 below the single segment; USNWR planner feed; Slate-based pool pacing; admit-rate dimension in the optimizer; marginal-admit yield; methodology sections frozen in v2.8 (price-test design and screen re-run, moderator discovery, increases-only evaluation, batch scoring, consumer ZIP module, boosted challenger, worlds W12 to W15 and W19 to W21L).
+Edition-to-edition comparison of workbooks (Dec 10); undergraduate wording of the year-to-year variation label (IPEDS source, keyed to `client.vertical`; first undergraduate client; Dec 3); net-price yield response; goal-seek helper and schedule authoring layer; dashboard views (active since Dec 17, DB-1); `MultiYear`, `Trajectory`, `ntr_horizon` in the evaluator, `discount_all`; the simulation sheet; per-state segments, MSAs and ZIP3 below the single segment; USNWR planner feed; Slate-based pool pacing; admit-rate dimension in the optimizer; marginal-admit yield; methodology sections frozen in v2.8 (price-test design and screen re-run, moderator discovery, increases-only evaluation, batch scoring, consumer ZIP module, boosted challenger, worlds W12 to W15 and W19 to W21L).
 
 ## 4. Open decisions and questions
 | ID | Question | Who |
@@ -338,8 +361,12 @@ Edition-to-edition comparison of workbooks (Dec 10); undergraduate wording of th
 | OD-17 | Early Decision award (Brandon's example: the same award for every ED admit): its design (flat, the greater of flat or the grid award, an LSAT minimum) and whether to model ED as a committed block outside the grid. Needs ED applications, admits and enrolled by LSAT band for three cycles. Not in the pre-delivery pass (BR-12) | Brandon / Jason |
 | OD-18 | Richmond data still to come (asked Nov 23): cell-level history 2024 to 2026 (applications, admits, award dollars, enrolled by residency x LSAT band x GPA class); NY and PA by LSAT band; weekly complete applications at LSAT 165 and above for both cycles; count and residency coding of applicants with no state; continuing counts and award totals for this year's 1L and 2L classes; the revenue target and what it covers (JD only, other programs, fees); Dean Rooksby's agreement with BR-1 | Brandon |
 | O41 | Basis closed Nov 18 (509 excludes unscored students, as the fixture does). Still open: the 509's exact percentile convention (it can move a probability by a few points near a tie; R4-08) and how deferrals enter 509 yield | Jason (509 instructions) |
-| O43 | Small-cell rule for files, the policy document and public material (methodology section 9) | Cat |
+| O43 | Closed Dec 17 (DB-7): the `CLAUDE.md` rule for files and public material is confirmed | Closed |
 | O36 | Screen re-run without the guardrail (frozen until a client considers a price test) | Later |
 | O37 | Year-shock calibration from public data | Phase 2 or before the live build |
-| O40 | Record of the small-cell sign-off in the SOW and the alignment-gate packet | Jason |
+| O40 | Closed Dec 17 (DB-7): small-cell sign-off confirmed | Closed |
 | O45 | 509 dashboard: at 45 schools the scraped 2025 `enrollees_from_pool` is higher than the ABA's published rates imply; check the scraper before the yield and conversion pages are relied on | Jason (509 project) |
+| DB-OD-1 | Closed Dec 17 (DB-12): BR-10 extended to Richmond's own Supabase project and the authenticated dashboard | Closed |
+| DB-OD-2 | Compute host for live what-ifs: Vercel Python function or a container service (decided by the D2 spike) | Dashboard track |
+| DB-OD-3 | Closed Dec 17 (DB-8): Richmond's users may save scenarios | Closed |
+| DB-OD-4 | Closed Dec 17 (DB-13): Supabase and Vercel as in DB-5 | Closed |
