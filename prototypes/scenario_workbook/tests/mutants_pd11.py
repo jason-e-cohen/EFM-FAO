@@ -42,7 +42,7 @@ PD11_MUTANTS = [
      "Prep output refusal compares paths case-sensitively (PD1-02)"),
     # item 5: PD1-07
     ("N174", "PD1.1", W,
-     '            v = (CONTINUING_NEGATIVE.format(usd=f"{labels.xl(c):,.0f}") if c is not None and c < 0 else "OK")',
+     '            v = CONTINUING_NEGATIVE if c is not None and c < 0 else "OK"',
      '            v = "OK"', "Python Checks value never warns of negative continuing revenue (PD1-07)"),
 ]
 

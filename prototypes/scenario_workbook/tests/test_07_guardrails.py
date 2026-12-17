@@ -41,6 +41,7 @@ STUDENT = re.compile(r"\b(student_id|student id|first_name|last_name|full_name|e
 GUARDRAIL = re.compile(r"exceptional|anomal|out[ -]of[ -]bounds|beyond (a|the) limit|outlier|unusual|excessive|"
                        r"abnormal|extreme|too high|too low|suspicious|red flag|over the limit|above the limit",
                        re.I)
+CLIENT_SHEETS = ("Summary", "Overview", "Charts", "About These Figures")
 RESPONSE_SHEETS = ("Response", "Ledger_Low", "Ledger_Middle", "Ledger_High", "Summary", "Trim", "Distribution",
                    "Overview", "Charts")
 
@@ -195,7 +196,7 @@ def _summary_sections(ws):
     for r in range(1, ws.max_row + 1):
         a = ws.cell(r, 1)
         if a.fill is not None and a.fill.fgColor is not None and str(a.fill.fgColor.rgb).upper().endswith("E8E8E8"):
-            cur = {"title": a.value, "text": [], "prob": 0, "nums": 0, "range_rows": []}
+            cur = {"title": a.value, "text": [], "prob": 0, "nums": 0, "range_rows": [], "row": r}
             secs.append(cur)
             continue
         if cur is None:
@@ -224,33 +225,43 @@ def test_labels_where_section_4_requires(books):
         cfg = run.cfg
         shock = risk.shock_text(cfg, run.cells)                  # [v0.6.5, O37]
         illustrative = labels.shock_on(cfg["risk"]["shock_source"])
-        # RESPONSE_LABEL on every sheet with response-dependent outputs (title or note rows)
+        # RESPONSE_LABEL on every technical sheet with response-dependent outputs (title or note rows); [v0.6.9,
+        # JL-2] the client pages (Summary, Overview, Charts) print the plain-language statement in its place
+        stmt, chances = DD.lab("stmt_response"), DD.lab("stmt_chances")
         for sh in RESPONSE_SHEETS:
             if sh not in wb.sheetnames:
                 continue
-            top = " ".join(str(wb[sh].cell(r, c).value) for r in range(1, 4) for c in range(1, 4))
-            assert labels.RESPONSE_LABEL in top, (bk["name"], sh)
+            top = " ".join(str(wb[sh].cell(r, c).value) for r in range(1, 5) for c in range(1, 4))
+            want = stmt if sh in CLIENT_SHEETS else labels.RESPONSE_LABEL
+            assert want in top, (bk["name"], sh)
         ws = wb["Summary"]
-        head = " ".join(str(ws.cell(3, c).value) for c in range(1, 5))
-        assert labels.RESPONSE_LABEL in head and (shock in head) == illustrative
+        head = " ".join(str(ws.cell(4, c).value) for c in range(1, 5))
+        assert head.count(stmt) == 1 and chances in head and labels.RESPONSE_LABEL not in head
+        last = bk["bundle"]["info"]["layout"]["summary_print_rows"] or ws.max_row
         secs = _summary_sections(ws)
         assert len(secs) >= 10
         for sec in secs:
             txt = " | ".join(sec["text"])
-            # [v0.6.7, item 1] each printed section has one label line under its title; section A shares the Summary
-            # header's line (row 3), printed on the same page
+            printed = sec["row"] <= last
+            key = stmt if printed else labels.RESPONSE_LABEL
+            # [v0.6.7, item 1] each printed section has one statement line under its title; section A shares the
+            # Summary header's line (row 4), printed on the same page. Tables below the print area keep the analyst
+            # label in their note.
             if sec["title"].startswith("A. "):
                 txt = head + " | " + txt
-            line = next((t for t in sec["text"] if t.startswith(labels.RESPONSE_LABEL)), None) \
+            line = next((t for t in sec["text"] if t.startswith(key)), None) \
                 if not sec["title"].startswith("A. ") else head
-            assert line is not None and line.count(labels.RESPONSE_LABEL) == 1, (bk["name"], sec["title"])
+            assert line is not None and line.count(key) == 1, (bk["name"], sec["title"])
+            if printed:
+                assert labels.RESPONSE_LABEL not in txt or sec["title"] == DD.lab("notes_title"), \
+                    (bk["name"], sec["title"])
             if sec["title"] in (DD.lab("notes_title"), DD.lab("definitions_title")):
                 continue
             if not sec["nums"] and not sec["title"] == DD.lab("narratives_title"):
                 continue            # no figures (the reproduce build's class-size placeholder)
-            assert labels.RESPONSE_LABEL in txt, (bk["name"], sec["title"])
+            assert key in txt, (bk["name"], sec["title"])
             if sec["prob"] or sec["range_rows"]:
-                assert shock in txt, (bk["name"], sec["title"])
+                assert (chances if printed else shock) in txt, (bk["name"], sec["title"])
             for lab in sec["range_rows"]:
                 # a range row names its kind; rows labeled by a contract range name (..._LO90, ..._HI90) take it
                 # from the section note
@@ -261,7 +272,7 @@ def test_labels_where_section_4_requires(books):
                     assert labels.RANGE_OUTCOME.lower() in lab.lower() or labels.RANGE_CASES in lab, (bk["name"], lab)
             if sec["title"].startswith("D. ") and cfg["segments"] \
                     and cfg["segments"][0]["share_source"] == "assumed":
-                assert labels.SEGMENT_SHARE_LABEL in txt
+                assert "Priority segment" in txt and labels.SEGMENT_SHARE_LABEL not in txt
         # the 'under 5%' / 'over 95%' display covers every probability cell on every sheet
         built = bk["built"]
         for wsb in built.worksheets:
@@ -294,9 +305,10 @@ def test_labels_where_section_4_requires(books):
             flagged += labels.ASSUMPTION_LABEL in L.scenario_labels(s, cfg, run.cells)
             assert labels.ASSUMPTION_LABEL not in outcome[s.name] and labels.RESPONSE_LABEL not in outcome[s.name]
         nsec = next(x for x in secs if x["title"] == DD.lab("narratives_title"))
-        nline = next(t for t in nsec["text"] if t.startswith(labels.RESPONSE_LABEL))
-        assert (labels.ASSUMPTION_LABEL in nline) == (flagged > 0), bk["name"]
-        assert (shock.rstrip(".") in nline) == illustrative
+        # [v0.6.9, JL-2] the narratives' statement: the What-If part exactly when a scenario sets a shift or lift
+        nline = next(t for t in nsec["text"] if t.startswith(DD.lab("stmt_response")))
+        assert (DD.lab("stmt_assumption") in nline) == (flagged > 0), bk["name"]
+        assert DD.lab("stmt_chances") in nline and shock.rstrip(".") not in nline
         if bk["name"] == "edge":
             assert 0 < flagged < len(run.scenarios)
     # README: every label and both range kinds
@@ -318,8 +330,9 @@ def test_every_label_constant_is_used():
 
 @pytest.mark.parametrize("which", ["main", "hold"])
 def test_chart_titles_and_notes(main_wb, hold_wb, which):
-    """CP-5: each chart's title is its question; its note carries the section 4 labels that apply; no guardrail
-    vocabulary; under hold the chance chart's note says the medians are not drawn."""
+    """CP-5: each chart's title is its question; its note is one or two sentences with no label (the plain-language
+    statement at the top of each chart page carries the parts that apply, 0G item 13); no guardrail vocabulary; under
+    hold the chance chart's note says the medians are not drawn."""
     b = main_wb if which == "main" else hold_wb
     cfg = b["info"]["run"].cfg
     meta = b["info"]["layout"]["chart_meta"]
@@ -328,25 +341,30 @@ def test_chart_titles_and_notes(main_wb, hold_wb, which):
     want = {DD.lab(k): k for k in ("chart_class", "chart_ntr", "chart_chances", "chart_pool", "chart_pool_cap",
                                    "chart_class_size", "chart_tuition", "chart_yield", "chart_merit")}
     assert sorted(m["title"] for m in meta) == sorted(want)
-    # [v0.6.7, item 1 and 5] the labels print once, in the label line at the top of each chart page; a note is one or
-    # two sentences from the dictionary and carries no label
+    # [v0.6.7, item 1 and 5] the statement prints once, at the top of each chart page ([v0.6.9, JL-1] six pages, at
+    # most two charts each); a note is one or two sentences from the dictionary (plus the axis sentence where the
+    # value axis leaves zero) and carries no label
     vals = b["values"]["Charts"]
     lines = [str(vals.cell(r + 1, 1).value or "") for r in b["info"]["layout"]["chart_label_rows"]]
-    assert len(lines) == 3, lines
+    assert len(lines) == len({m["page"] for m in meta}) == 6, lines
+    stmt = DD.lab("stmt_response")
     for t in lines:
-        assert t.count(labels.RESPONSE_LABEL) == 1, t
+        assert t.count(stmt) == 1 and labels.RESPONSE_LABEL not in t, t
         assert not GUARDRAIL.search(t), t
+    axis_note = DD.lab("chart_axis_note")
     for m in meta:
         k, note, line = want[m["title"]], m["note"], lines[m["page"]]
         assert labels.RESPONSE_LABEL not in note, k
+        note = note.replace(" " + axis_note, "")
         assert 1 <= len([x for x in re.split(r"(?<=[.?!])\s+", note.strip()) if x]) <= 2 + (
             k == "chart_chances" and bool(cfg.get("hold_position_rows"))), (k, note)
-        if k in ("chart_class", "chart_ntr", "chart_chances", "chart_pool", "chart_pool_cap") and illustrative:
-            assert shock.rstrip(".") in line, k
+        if k in ("chart_class", "chart_ntr", "chart_chances", "chart_pool_cap"):
+            assert DD.lab("stmt_chances") in line, k
         if k == "chart_yield":
-            assert labels.ASSUMPTION_LABEL in line
-        if k == "chart_chances" and cfg["segments"] and cfg["segments"][0]["share_source"] == "assumed":
-            assert labels.SEGMENT_SHARE_LABEL in line
+            assert DD.lab("stmt_assumption") in line
+        if k == "chart_chances" and cfg["segments"] and cfg["segments"][0]["share_source"] == "assumed" \
+                and any(s.segment_goal is not None for s in b["info"]["run"].scenarios):
+            assert "Priority segment" in line
         if k == "chart_chances":
             assert (labels.HOLD_POSITION in note) == bool(cfg.get("hold_position_rows"))
         assert not GUARDRAIL.search(m["title"] + " " + note), k

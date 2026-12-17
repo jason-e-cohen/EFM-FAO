@@ -37,7 +37,7 @@ RHO_SENSITIVITY = "if high- and lower-scoring admits' yields move differently fr
 
 # Percentile targets, revenue goal and pool growth [v0.6.3, BM-1, BM-4, BM-6]
 PCT_APPROX_LABEL = "approximate (fewer than 20 students expected below the target score)"
-BAND_NOT_SCORE_LABEL = "band, not a score"
+BAND_NOT_SCORE_LABEL = "a band of scores, or a single score where the band is one point wide"   # [v0.6.9, PF-11]
 CONTINUING_LABEL = ("continuing-student revenue from the client's counts and award totals at the scenario's tuition; "
                     "full-tuition awards renewed at the new tuition; attrition and transfers as supplied by the "
                     "client")                                                                   # [v0.6.6, BR-4]
@@ -134,6 +134,10 @@ HISTORY_ZERO = "past class {years} has no admitted or enrolled students; the yea
 
 # Build-time inputs and static figures [v0.6.2, P2-06, P2-07]
 REBUILD_NEEDED = "rebuild needed: differs from its value at build ({build})"
+# the segment protection when trimming, in words, for REBUILD_NEEDED (no config value in a Checks message) [v0.6.9, PF-02]
+PROTECT_WORDS = {"below_threshold": "segment groups below the first median target trimmed last",
+                 "above_floor": "segment groups from the score floor up trimmed last",
+                 "none": "no segment protection"}
 EXACT_CURRENT = "current"
 EXACT_STALE = ("stale: segment expected enrollment, goal, cells or year-to-year variation changed since the build; "
                "rebuild for the exact value")                                                         # PD1-05
@@ -230,3 +234,10 @@ RANGE_CHECK_ORDER = "low end above the high end"
 RANGE_CHECK_SUPPORTED = "outside the supported range ({lo} to {hi})"
 RANGE_CHECK_TARGET = "class target outside the range"
 RANGE_CHECK_CAP = "high end above the class cap"
+# Checks: continuing revenue below zero under the all-students goal basis ([PD-1.1, PD1-07]; plain words, no config key
+# or code name [v0.6.9, PF-02])
+CONTINUING_NEGATIVE = ("Continuing revenue is negative: the continuing students' awards exceed what they pay at this "
+                       "tuition.")
+
+# Checks: a charted value outside its chart's value axis, fixed at build [v0.6.9, JL-1 (d)]
+CHART_AXIS_OUT = "A plotted value lies outside this chart's value axis; rebuild the workbook to refit the axis."

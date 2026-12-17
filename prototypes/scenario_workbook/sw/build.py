@@ -3,14 +3,17 @@
     python -m sw.build --config config/synthetic.yaml --data synthetic --seed 101 \
         --scenarios config/scenarios_synthetic.yaml --out output/
 
-Writes output/<client>/<plan_cycle>/<build_id>/workbook.xlsx (and, with --pdf, the Summary render; with --sentinel,
-workbook_sentinel.xlsx, every cached value -999, for the desktop Excel check). The build id is a hash of the inputs
+Writes output/<client>/<plan_cycle>/<build_id>/workbook.xlsx and its chart specification (with --pdf, also the Summary
+render). With --sentinel it writes instead only workbook_sentinel.xlsx (every cached value -999, for the desktop Excel
+check), its chart specification and, with --pdf, its render. --prepared YYYY-MM-DD sets the date line (default today);
+it is not part of the build id [v0.6.9, JL-4]. The build id is a hash of the inputs
 (config, cell data, scenarios, requirements.lock), the generator code (sw/*.py) [v0.6.2, P21-03] and the client text
 (docs/data_dictionary/dictionary.csv) [v0.6.4, CP-1], so two builds
 share it only if they are the same apart from RunLog's timestamp. Live mode; reproduce-mode workbooks are built by
 sw/reproduce.py (spec section 9), which reuses make_run and the workbook generator.
 """
 import argparse
+import datetime as _dt
 import copy
 import hashlib
 import io
@@ -243,8 +246,19 @@ def load_cells(cfg, data, seed):
     return read_csv(data, cfg), {"data_source": os.path.basename(data), "data_kind": "client"}
 
 
+def prepared_date(value=None):
+    """[v0.6.9, JL-4] The preparation date printed on client pages, as YYYY-MM-DD: the --prepared value (checked), or
+    the build day. Static text, recorded on RunLog; not part of the build id."""
+    if value in (None, ""):
+        return _dt.date.today().isoformat()
+    try:
+        return _dt.date.fromisoformat(str(value)).isoformat()
+    except ValueError:
+        raise SystemExit(f"--prepared must be a date as YYYY-MM-DD, not {value!r}") from None
+
+
 def build(cfg_path, data, scenarios_path, out_root, seed=101, pdf=False, sentinel=False, name="workbook.xlsx",
-          profile=None, config_local=None):
+          profile=None, config_local=None, prepared=None):
     """Build one workbook. Returns (path, info); info has the build id, the run, the expected value of every formula
     cell, the contract dump, the named ranges and the sheet layout (for the tests). config_local [v0.6.6, BR-10]: a
     local config outside the repository, deep-merged over the config."""
@@ -266,6 +280,7 @@ def build(cfg_path, data, scenarios_path, out_root, seed=101, pdf=False, sentine
     meta["cached_values"] = "sentinel" if sentinel else "python"
     meta["config_path"] = display_path(cfg_path)
     meta["scenarios_path"] = display_path(scenarios_path)
+    meta["prepared"] = prepared_date(prepared)              # [v0.6.9, JL-4] after the hashes: not in the build id
     run = make_run(cfg, cells, scenarios, meta)
     out_dir = os.path.join(out_root, cfg["client"]["id"], str(cfg["cycle"]["plan_cycle"]), meta["build_id"])
     os.makedirs(out_dir, exist_ok=True)
@@ -289,10 +304,12 @@ def main():
     ap.add_argument("--pdf", action="store_true", help="render Summary to PDF with LibreOffice")
     ap.add_argument("--sentinel", action="store_true",
                     help="cache -999 in every formula cell (the copy for the desktop Excel check, spec test 3)")
+    ap.add_argument("--prepared", default=None, metavar="YYYY-MM-DD",
+                    help="the date printed as 'Prepared ...' on client pages (default: today); not in the build id")
     args = ap.parse_args()
     path, info = build(args.config, args.data, args.scenarios, args.out, seed=args.seed, pdf=args.pdf,
                        sentinel=args.sentinel, name="workbook_sentinel.xlsx" if args.sentinel else "workbook.xlsx",
-                       config_local=args.config_local)
+                       config_local=args.config_local, prepared=args.prepared)
     print(path)
     if info.get("pdf"):
         print(info["pdf"])

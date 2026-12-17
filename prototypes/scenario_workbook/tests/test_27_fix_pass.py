@@ -152,7 +152,7 @@ def test_held_strip_prints_no_wider(hold_wb, main_wb, lo_profile):
     def strips(path):
         out = {}
         for ws in openpyxl.load_workbook(path).worksheets:
-            t = ws.oddHeader.center.text
+            t = str(ws.cell(1, 1).value)
             maxc = max(c for c in range(1, ws.max_column + 1)
                        if any(ws.cell(r, c).value not in (None, "") for r in range(1, ws.max_row + 1)))
             width = sum(lo.col_pt(ws.column_dimensions[get_column_letter(c)].width or 8.43) for c in range(1, maxc + 1))
@@ -371,8 +371,8 @@ def test_legend_in_plain_words(main_wb, hold_wb):
         rows = []
         for r in range(r0 + 1, ws.max_row + 1):
             a = lab[r]
-            if a and r == r0 + 1 and a.startswith(labels.RESPONSE_LABEL):
-                continue                                   # [v0.6.7, item 1] the section's label line
+            if a and r == r0 + 1 and a.startswith(DD.lab("stmt_response")):
+                continue                                   # [v0.6.7, item 1; v0.6.9, JL-2] the section's statement
             if not a or str(ws.cell(r, 1).fill.fgColor.rgb).upper().endswith("E8E8E8"):
                 break
             rows.append((a, str(ws.cell(r, 2).value or "")))

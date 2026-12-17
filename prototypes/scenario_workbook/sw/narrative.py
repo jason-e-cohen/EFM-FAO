@@ -70,7 +70,9 @@ def _xl(r, fmt, ctx):
             f = f"IF({r}={xs(k)},{xs(w)},{f})"
         return f
     if fmt == "members":                   # [v0.6.8, PP-20] r is the segment name; its members label from Inputs
-        return f'IF({r}="","",{xs(" (")}&INDEX(in_seg_members,MATCH({r},in_seg_names,0))&{xs(")")})'
+        # [v0.6.9, PF-13] an empty members label prints "" as in Python, not " ()"
+        m = f"INDEX(in_seg_members,MATCH({r},in_seg_names,0))"
+        return f'IF({r}="","",IF({m}="","",{xs(" (")}&{m}&{xs(")")}))'
     if fmt == "raw":
         return f"{r}"
     if fmt == "g":
@@ -119,11 +121,13 @@ def formula(parts, refs, ctx):
 # ---------------------------------------------------------------------------------------------------------------
 # Templates
 
-def changes_parts(has_parent):
-    """Spec section 8 [v0.6.2, Q-6, P2-03]: Baseline reads "Baseline: no parent scenario."; award entries ignored
-    under a full-tuition flag are not changes and are reported after the counts when there are any."""
+def changes_parts(has_parent, root_text=""):
+    """Spec section 8 [v0.6.2, Q-6, P2-03]: award entries ignored under a full-tuition flag are not changes and are
+    reported after the counts when there are any. [v0.6.9, JL-6] The scenario with no parent reads root_text, the
+    dictionary's product text with the scenario's name ("Baseline is the parent scenario from which the others are
+    built.")."""
     if not has_parent:
-        return ["Baseline: no parent scenario.", ("awards_ignored", "ignored")]
+        return [root_text, ("awards_ignored", "ignored")]
     return ["Top-score applications: ", ("pool_multiplier", "poolx"), ". Awards changed in ",
             ("awards_changed", "g"), " applicant groups; admit rates changed in ", ("rates_changed", "g"),
             " groups.", ("awards_ignored", "ignored")]
@@ -237,9 +241,15 @@ def values(run, vals, s):
     return v
 
 
+def root_text(name):
+    """[v0.6.9, JL-6] The dictionary's description of the scenario with no parent, with its name."""
+    from . import dictionary as DD
+    return DD.lab("root_scenario_desc", scenario=name)
+
+
 def changes(run, vals, s):
     ctx = {"shock_source": run.cfg["risk"]["shock_source"]}
-    return text(changes_parts(run.parents[s.name] is not None), values(run, vals, s), ctx)
+    return text(changes_parts(run.parents[s.name] is not None, root_text(s.name)), values(run, vals, s), ctx)
 
 
 def outcome(run, vals, s):

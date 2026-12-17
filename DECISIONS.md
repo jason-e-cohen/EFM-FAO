@@ -4,6 +4,18 @@
 
 ## 1. Decisions by date
 
+### December 17, 2026 (Jason): final follow-up reviewed; last polish fixes (spec 0H)
+
+| Decision | IDs |
+|---|---|
+| Final polish follow-up built (`Report_Polish_Final_Build.md`; synthetic build `611d9baad791`; suite 496 passed, 3 skipped with the fixture, 426 and 73 without; mutation 296 of 296 Python, 222 of 222 Excel, 0 timeouts, `--standing` nothing unresolved; formula scan clean; label review v5) and reviewed (`Review_Polish_Final_Build.md`: counts and build id reproduce, with and without `--prepared`; every named range equals the `537a210` build's; one Medium, five Low, five nits). Jason reviewed the workbook in Excel, the PDF and label review v5 and has no further comments. Desktop Excel for Mac on `611d9baad791` (Dec 17): 64,625 formula cells, 0 value mismatches, 0 at -999, 0 formula differences, the Charts sheet's per-scenario series rows included (`output/excel_check/611d9baad791.json`). Not yet accepted: 0H first; the comparison is repeated on the 0H build | 0G |
+| FP-01 (Medium): chart gridline labels can misstate their values (a 2.5 step under a one-decimal format, for example $0.25M printed as $0.3M); the step and format must agree, with a test | FP-01 |
+| FP-02: pages that continue a section carry the section title with "(continued)"; the date stays in the page header | FP-02 |
+| FP-03: a live notice on the Charts page when CK-062 fires (advisor's recommendation, beyond 0G's Checks row) | FP-03 |
+| FP-04, FP-05, FP-07 to FP-11 fixed as in spec 0H; FP-09 states the combined variation as a percentage with its meaning. FP-06 kept as built (stable axis across the scenario chosen on Inputs) | FP-04 to FP-11 |
+
+**Next.** Checkpoint commit of the final follow-up; the 0H builder; a focused reviewer; the desktop Excel for Mac comparison on the 0H build; tag `polish-accepted`. Windows Excel before any delivery. PD-2 waits on Richmond (OD-09, OD-18).
+
 ### December 10, 2026, later (Jason): labels accepted; PDF notes JL-1 to JL-7 (spec 0G items 12 to 16)
 
 | Decision | IDs |

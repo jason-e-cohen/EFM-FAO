@@ -119,7 +119,7 @@ def test_spread_band_hand_case(toy):
     assert risk.pct_band(replace(lc, enrolled=lc.enrolled * 0), 0.25) is None
     lows = sorted(float(b) for b in cfg["score"]["bands"])
     assert L._range_text(lows, lows.index(161.0), lows.index(161.0), lambda x: f"{x:g}") == "161 to below 165"
-    assert labels.BAND_NOT_SCORE_LABEL == "band, not a score"
+    assert labels.BAND_NOT_SCORE_LABEL == "a band of scores, or a single score where the band is one point wide"   # PF-11
 
 
 def test_spread_band_tie_is_inclusive(toy):

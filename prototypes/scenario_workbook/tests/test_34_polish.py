@@ -18,6 +18,7 @@ import pytest
 from conftest import PHASE2, ROOT
 from sw import build, dictionary as DD, labels
 
+STMT = DD.lab("stmt_response")      # [v0.6.9, JL-2] the statement replaces the label line on client pages
 SYN = os.path.join(ROOT, "config", "synthetic.yaml")
 SCEN = os.path.join(ROOT, "config", "scenarios_synthetic.yaml")
 CK054 = "Class-size table: no cut in a score band left off the print"
@@ -193,7 +194,7 @@ def test_label_line_on_every_printed_page(main_wb, lo_profile, tmp_path):
         assert m, (name, ws.print_title_rows)
         rows = range(int(m.group(1)), int(m.group(2)) + 1)
         lines = [(r, c) for r in rows for c in range(1, ws.max_column + 1)
-                 if isinstance(ws.cell(r, c).value, str) and ws.cell(r, c).value.startswith(labels.RESPONSE_LABEL)]
+                 if isinstance(ws.cell(r, c).value, str) and ws.cell(r, c).value.startswith(STMT)]
         groups = 1 + len(ws.col_breaks.brk)
         assert len(lines) == groups, (name, lines, groups)
         assert len({r for r, _ in lines}) == 1, name
@@ -201,12 +202,12 @@ def test_label_line_on_every_printed_page(main_wb, lo_profile, tmp_path):
     assert n >= 10
     ov = wb["Overview"]
     lr = int(re.match(r"^\$(\d+):", str(ov.print_title_rows)).group(1))
-    assert str(ov.cell(lr, 1).value).count(labels.RESPONSE_LABEL) == 1
-    assert str(ov.cell(2, 1).value).count(labels.RESPONSE_LABEL) == 1           # the first page, under the title
+    assert str(ov.cell(lr, 1).value).count(STMT) == 1
+    assert str(ov.cell(3, 1).value).count(STMT) == 1           # the first page, under the title and date
     ch = wb["Charts"]
     starts = [1] + [b.id + 1 for b in ch.row_breaks.brk]
     for r in starts:
-        hit = [r_ for r_ in (r, r + 1) if str(ch.cell(r_, 1).value or "").startswith(labels.RESPONSE_LABEL)]
+        hit = [r_ for r_ in (r, r + 1) if str(ch.cell(r_, 1).value or "").startswith(STMT)]
         assert hit, ("Charts", r)
 
 
@@ -230,12 +231,12 @@ def test_label_lines_in_python(py_build):
     rows = [r for r in _labline_rows(ws) if r <= lay["summary_print_rows"]]
     assert len(rows) >= 12
     for r in rows:
-        assert str(ws.cell(r, 1).value).count(labels.RESPONSE_LABEL) == 1, r
+        assert str(ws.cell(r, 1).value).count(STMT) == 1, r
     narr = next(r for r in range(1, ws.max_row + 1) if ws.cell(r, 1).value == DD.lab("narratives_title"))
-    assert labels.ASSUMPTION_LABEL in str(ws.cell(narr + 1, 1).value)
-    assert str(wb["Overview"].cell(2, 1).value).count(labels.RESPONSE_LABEL) == 1
+    assert DD.lab("stmt_assumption") in str(ws.cell(narr + 1, 1).value)
+    assert str(wb["Overview"].cell(3, 1).value).count(STMT) == 1
     for r in lay["chart_label_rows"]:
-        assert str(wb["Charts"].cell(r + 1, 1).value).count(labels.RESPONSE_LABEL) == 1
+        assert str(wb["Charts"].cell(r + 1, 1).value).count(STMT) == 1
 
 
 def test_section_pages_each_carry_the_label_line(py_build):
@@ -252,7 +253,7 @@ def test_section_pages_each_carry_the_label_line(py_build):
         m = re_.match(r"^\$(\d+):\$(\d+)$", str(ws.print_title_rows))
         rows = range(int(m.group(1)), int(m.group(2)) + 1) if m else range(1, 4)
         hits = [(r, c) for r in rows for c in range(1, ws.max_column + 1)
-                if isinstance(ws.cell(r, c).value, str) and ws.cell(r, c).value.startswith(labels.RESPONSE_LABEL)]
+                if isinstance(ws.cell(r, c).value, str) and ws.cell(r, c).value.startswith(STMT)]
         groups = 1 + len(ws.col_breaks.brk)
         assert len(hits) == groups, (ws.title, hits, groups)
         across += groups > 1

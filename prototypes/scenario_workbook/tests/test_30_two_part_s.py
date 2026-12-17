@@ -25,7 +25,7 @@ import openpyxl
 import pytest
 
 from conftest import PHASE2, ROOT, close
-from sw import config, labels, ledger as L, response, risk, strip, synth_cells
+from sw import config, dictionary as DD, labels, ledger as L, response, risk, strip, synth_cells
 from sw.config import ConfigError
 from toy import TOY_S, TOY_S_BASE, TOY_S_YEAR, toy_cells, toy_cfg
 
@@ -234,14 +234,17 @@ def test_excel_follows_an_edit_to_history(main_wb, lo_profile):
         for rr, wr in zip(rows, want):
             for c, w in zip(rr, wr):
                 assert close(c.value, w), (name, c.coordinate, c.value, w)
-    # the label on the Summary header row follows too
-    hdr = " ".join(str(got["Summary"].cell(3, c).value) for c in range(1, 6))
-    assert risk.shock_text(run.cfg, cells) in hdr
-    assert risk.shock_text(run.cfg, run.cells) not in hdr
-    # R51-01 [v0.6.6, PD-1]: every printed copy follows (Overview, every Summary section note, Notes on method, the
-    # narratives, the Charts notes): each is a formula on the Summary label cell
+    # [v0.6.9, JL-2] the analyst label prints in Notes on method (and the technical notes), not on the client pages'
+    # statements; it follows the edit there
+    summ = [str(c.value) for row in got["Summary"].iter_rows() for c in row if isinstance(c.value, str)]
+    assert any(risk.shock_text(run.cfg, cells) in t for t in summ)
+    assert not any(risk.shock_text(run.cfg, run.cells) in t for t in summ)
+    # About These Figures gives the combined figure in one plain sentence, live from Inputs
+    about = [str(c.value) for row in got["About These Figures"].iter_rows() for c in row if isinstance(c.value, str)]
+    assert DD.lab("shapes_variation", s=f"{p2['s']:.3f}") in about
+    # R51-01 [v0.6.6, PD-1]: every copy that remains follows: each is a formula on the Summary label cell
     copies = lay["shock_copies"]
-    assert len(copies) >= 15 and {c[0] for c in copies} >= {"Summary", "Overview", "Charts"}
+    assert len(copies) >= 1 and not {c[0] for c in copies} & {"Overview", "Charts", "About These Figures"}
     new_t, old_t = risk.shock_text(run.cfg, cells), risk.shock_text(run.cfg, run.cells)
     for sh, r, c in copies:
         v = str(got[sh].cell(r + 1, c + 1).value)

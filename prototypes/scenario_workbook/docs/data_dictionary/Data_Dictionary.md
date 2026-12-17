@@ -13,10 +13,10 @@ Columns: `role` follows Methods_Reference section 8 (primary, derived, display; 
 | [Inputs: cell data](#layer-input-data) | 10 | 10 | 0 | 0 |
 | [Inputs: other workbook cells](#layer-input-workbook) | 11 | 0 | 11 | 0 |
 | [Ledger columns](#layer-ledger) | 40 | 18 | 20 | 2 |
-| [Outputs](#layer-output) | 361 | 121 | 220 | 20 |
-| [Checks](#layer-check) | 60 | 0 | 60 | 0 |
+| [Outputs](#layer-output) | 373 | 121 | 232 | 20 |
+| [Checks](#layer-check) | 63 | 0 | 63 | 0 |
 | [Internals](#layer-internal) | 65 | 0 | 1 | 64 |
-| Total | 670 | 229 | 353 | 88 |
+| Total | 685 | 229 | 368 | 88 |
 
 - [Index by analyst name](#index-by-analyst-name)
 
@@ -3681,10 +3681,10 @@ For q = 0.25 and 0.75 (Middle case), the largest band lower bound with at most a
 
 #### OUT-028 `_range_text`: Spread band (text)
 
-The spread band as text: 'low-high' for a middle band, 'low or higher' for the top band, 'below next' for the lowest band.
+The spread band as text: 'low-high' for a middle band, the single score for a band one point wide, 'low or higher' for the top band, 'below next' for the lowest band.
 
 - Client label: "Band where the {ordinal} percentile {measure} is likely to fall" (drafted, for review)
-- Client definition: The score band that holds the class's percentile in the middle case, printed from its lowest to its highest score; a band, not a single score.
+- Client definition: The score band that holds the class's percentile in the middle case, printed from its lowest to its highest score, or as that single score when the band is one point wide.
 - Section C, order 190, tier standard
 - Excel: Summary rows 'Spread: {ordinal} percentile band (band, not a score)'
 - Unit: text; dimensions: scenario x q
@@ -3692,7 +3692,7 @@ The spread band as text: 'low-high' for a middle band, 'low or higher' for the t
 - Fed by: [OUT-027](#OUT-027), [OUT-214](#OUT-214), [INT-024](#INT-024)
 - Feeds: none
 - Role: display; response: Y; shock: N; detail: supporting; client-safe: Y; status: held under hold_position_rows
-- References: spec 0A A1; sw/workbook.py sw_percentiles; tests: 3; 22; 27
+- References: spec 0A A1; sw/workbook.py sw_percentiles; spec 0G item 8 (PF-11); tests: 3; 22; 27
 
 <a id="OUT-029"></a>
 
@@ -6724,10 +6724,10 @@ Flags a percentile probability with fewer than 20 expected below t.
 
 #### OUT-195 `BAND_NOT_SCORE_LABEL`: Band-not-score text
 
-On the spread rows: the figure is a band, not a score.
+On the spread rows: the figure is a band, not a score, unless the band is one point wide.
 
-- Client label: "band, not a score"
-- Client definition: A score band, not an exact score.
+- Client label: "a band of scores, or a single score where the band is one point wide"
+- Client definition: A score band, not an exact score; a band one point wide prints as its single score.
 - Section H, order 1430, tier technical
 - Excel: sw/labels.py constant; text as shown in the workbook
 - Unit: text; dimensions: scalar
@@ -6735,7 +6735,7 @@ On the spread rows: the figure is a band, not a score.
 - Fed by: none
 - Feeds: none
 - Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
-- References: spec 4; sw/labels.py; tests: 7; 22
+- References: spec 4; sw/labels.py; spec 0G item 8 (PF-11); tests: 7; 22
 
 <a id="OUT-196"></a>
 
@@ -7759,11 +7759,11 @@ Section title.
 
 <a id="OUT-256"></a>
 
-#### OUT-256 `narratives_title`: Scenarios in words
+#### OUT-256 `narratives_title`: Scenario Descriptions
 
 Block title of the narratives.
 
-- Client label: "Scenarios in words" (drafted, for review)
+- Client label: "Scenario Descriptions" (drafted, for review)
 - Client definition: Each scenario's changes and results in sentences.
 - Section H, order 899, tier standard
 - Excel: Summary block title
@@ -7772,7 +7772,24 @@ Block title of the narratives.
 - Fed by: none
 - Feeds: none
 - Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
-- References: spec 0B (CP-1 to CP-5); tests: 28
+- References: spec 0B (CP-1 to CP-5); spec 0G item 15 (JL-5); tests: 28
+
+<a id="OUT-371"></a>
+
+#### OUT-371 `root_scenario_desc`: Narrative: the parent scenario
+
+Product text for the scenario with no parent, in the Scenario Descriptions row 'Changes from parent' and, when the scenario file gives that scenario no description, on About These Figures; the scenario's name fills {scenario}.
+
+- Client label: "{scenario} is the parent scenario from which the others are built." (drafted, for review)
+- Client definition: Describes the scenario with no parent: every other scenario starts from it.
+- Section H, order 899.5, tier standard
+- Excel: Summary, Scenario Descriptions, the parent-scenario row of the scenario with no parent; About These Figures, Scenarios, when that scenario has no description
+- Unit: text; dimensions: scenario
+- Formula: fixed text
+- Fed by: none
+- Feeds: none
+- Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
+- References: spec 0G item 15 (JL-6); tests: 19; 36
 
 <a id="OUT-257"></a>
 
@@ -8749,7 +8766,7 @@ About These Figures sentence on the plausible class sizes beside the acceptable 
 
 About These Figures narrative sentence (N2 c), a formula: {s} is s on Inputs.
 
-- Client label: "Set by the client on the What-If sheet: the application multiple, tuition, the class target, any incentive and any yield shift. Calculated from the history: the year-to-year variation ({s}) and each group's base yield. The figures describe the scenarios and recommend none of them." (drafted, for review)
+- Client label: "Set by the client on the What-If sheet: the application multiple, tuition, the class target, any incentive and any yield shift. Calculated from the history: the year-to-year variation and each group's base yield. The figures describe the scenarios and recommend none of them." (drafted, for review)
 - Client definition: The main inputs, client-set and calculated.
 - Section A, order -3.7, tier headline
 - Excel: About These Figures sheet (N47), block under the label line
@@ -8758,7 +8775,7 @@ About These Figures narrative sentence (N2 c), a formula: {s} is s on Inputs.
 - Fed by: none
 - Feeds: none
 - Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
-- References: spec 0E (polish pass); spec 0F item 1 (N47); tests: 28
+- References: spec 0E (polish pass); spec 0F item 1 (N47); spec 0G item 13 (JL-2: the figure moves to its own sentence); tests: 28
 
 <a id="OUT-370"></a>
 
@@ -8794,13 +8811,166 @@ Summary title (N20).
 - Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
 - References: spec 0E (polish pass); tests: 28
 
+<a id="OUT-372"></a>
+
+#### OUT-372 `prepared_line`: Date line
+
+Static text from --prepared on sw.build and sw.reproduce (default the build day); recorded on RunLog; not part of the build id.
+
+- Client label: "Prepared {date}" (drafted, for review)
+- Client definition: The date this edition was prepared, so editions can be referred to by date.
+- Section A, order -7.45, tier headline
+- Excel: About These Figures, Overview and Summary, the row under the title; the printed page header
+- Unit: text; dimensions: scalar
+- Formula: fixed text
+- Fed by: none
+- Feeds: none
+- Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
+- References: spec 0G item 14 (JL-3, JL-4, JL-7); tests: 36
+
+<a id="OUT-373"></a>
+
+#### OUT-373 `ytd_line`: Date line: applications to date
+
+The date line when the config gives the date of the application counts: the preparation date, then that date; static text at build.
+
+- Client label: "{prepared} \| Applications to date as of {date}" (drafted, for review)
+- Client definition: The date of the application counts behind growth to date.
+- Section A, order -7.44, tier headline
+- Excel: About These Figures, Overview and Summary, the row under the title; the printed page header; when the config gives the date of the application counts
+- Unit: text; dimensions: scalar
+- Formula: fixed text
+- Fed by: none
+- Feeds: none
+- Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
+- References: spec 0G item 14 (JL-4); tests: 36
+
+<a id="OUT-374"></a>
+
+#### OUT-374 `stmt_response`: Page statement: response
+
+Plain-language statement, first part, on every client page; the analyst wording RESPONSE_LABEL stays in code, the Ledger, technical sheets and Notes on method.
+
+- Client label: "These figures rest on a planning assumption about how strongly admitted students respond to scholarship offers; that response has not yet been measured." (drafted, for review)
+- Client definition: Always part of the page statement: the response to aid is assumed, not measured.
+- Section A, order -7.40, tier headline
+- Excel: The page statement under the title of every client page (About These Figures, Overview, Charts, Summary sections, Scenario Descriptions)
+- Unit: text; dimensions: scalar
+- Formula: fixed text
+- Fed by: none
+- Feeds: none
+- Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
+- References: spec 0G item 13 (JL-2); CLAUDE.md label rule (Dec 10); tests: 7; 28; 36
+
+<a id="OUT-375"></a>
+
+#### OUT-375 `stmt_chances`: Page statement: ranges and chances
+
+Plain-language statement part on pages that print chances or likely ranges; replaces SHOCK_LABEL and the fixed-plan note in the label line.
+
+- Client label: "Ranges and chances allow for normal year-to-year swings in enrollment and assume the admit plan stays as set; the office's active management will move them during the cycle." (drafted, for review)
+- Client definition: Part of the page statement where chances or likely ranges print.
+- Section A, order -7.39, tier headline
+- Excel: The page statement under the title of every client page (About These Figures, Overview, Charts, Summary sections, Scenario Descriptions)
+- Unit: text; dimensions: scalar
+- Formula: fixed text
+- Fed by: none
+- Feeds: none
+- Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
+- References: spec 0G item 13 (JL-2); CLAUDE.md label rule (Dec 10); tests: 7; 28; 36
+
+<a id="OUT-376"></a>
+
+#### OUT-376 `stmt_segment_assumed`: Page statement: segment share assumed
+
+Plain-language statement part in place of SEGMENT_SHARE_LABEL; {members} is ' (members label)' or empty, {residency} the segment's residency in words.
+
+- Client label: "Priority segment{members} figures use an assumed share of {residency} students." (drafted, for review)
+- Client definition: Part of the page statement where priority-segment figures print and the segment's share is assumed.
+- Section A, order -7.38, tier headline
+- Excel: The page statement under the title of every client page (About These Figures, Overview, Charts, Summary sections, Scenario Descriptions)
+- Unit: text; dimensions: scalar
+- Formula: fixed text
+- Fed by: none
+- Feeds: none
+- Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
+- References: spec 0G item 13 (JL-2); CLAUDE.md label rule (Dec 10); tests: 7; 28; 36
+
+<a id="OUT-377"></a>
+
+#### OUT-377 `stmt_segment_allocated`: Page statement: segment shares from state totals
+
+Plain-language statement part in place of SEGMENT_ALLOCATED_LABEL.
+
+- Client label: "Priority segment{members} figures use shares estimated from state totals." (drafted, for review)
+- Client definition: Part of the page statement where priority-segment figures print and the segment's counts come from the client's state totals.
+- Section A, order -7.37, tier headline
+- Excel: The page statement under the title of every client page (About These Figures, Overview, Charts, Summary sections, Scenario Descriptions)
+- Unit: text; dimensions: scalar
+- Formula: fixed text
+- Fed by: none
+- Feeds: none
+- Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
+- References: spec 0G item 13 (JL-2); CLAUDE.md label rule (Dec 10); tests: 7; 28; 36
+
+<a id="OUT-378"></a>
+
+#### OUT-378 `stmt_assumption`: Page statement: What-If changes
+
+Plain-language statement part in place of ASSUMPTION_LABEL; a live formula on the What-If sheet's shift and lift cells.
+
+- Client label: "Some scenarios include yield or application changes set on the What-If sheet." (drafted, for review)
+- Client definition: Part of the page statement while any scenario sets a yield shift or an application lift on the What-If sheet.
+- Section A, order -7.36, tier headline
+- Excel: The page statement under the title of every client page (About These Figures, Overview, Charts, Summary sections, Scenario Descriptions)
+- Unit: text; dimensions: scalar
+- Formula: fixed text
+- Fed by: none
+- Feeds: none
+- Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
+- References: spec 0G item 13 (JL-2); CLAUDE.md label rule (Dec 10); tests: 7; 28; 36
+
+<a id="OUT-379"></a>
+
+#### OUT-379 `shapes_variation`: Narrative: year-to-year variation
+
+About These Figures sentence: the combined variation s, live from Inputs; the parts (s_year, s_base) and their sources stay in Notes on method.
+
+- Client label: "Normal year-to-year swings in enrollment are built in at a combined variation of {s}; Notes on method gives its parts and sources." (drafted, for review)
+- Client definition: The year-to-year variation in one plain sentence, with its combined figure.
+- Section A, order -3.85, tier headline
+- Excel: About These Figures sheet, What shapes these figures
+- Unit: text; dimensions: scalar
+- Formula: fixed text
+- Fed by: none
+- Feeds: none
+- Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
+- References: spec 0G item 13 (JL-2); CLAUDE.md label rule (Dec 10); tests: 7; 28; 36
+
+<a id="OUT-380"></a>
+
+#### OUT-380 `notes_cases`: Notes: case slopes
+
+Notes on method row: the response slopes of the three cases, live from Inputs.
+
+- Client label: "yield moves {middle} percentage points per $1,000 of award change in the middle case, {low} in the less responsive case and {high} in the more responsive case (placeholder values until a response is measured)" (drafted, for review)
+- Client definition: The case slopes behind the less and more responsive cases.
+- Section H, order 1390.5, tier technical
+- Excel: Summary, Notes on method
+- Unit: text; dimensions: scalar
+- Formula: fixed text
+- Fed by: none
+- Feeds: none
+- Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
+- References: spec 0G item 13 (JL-2); CLAUDE.md label rule (Dec 10); tests: 7; 28; 36
+
 <a id="OUT-338"></a>
 
 #### OUT-338 `summary_exec`: Summary executive summary
 
 Summary subheader (N21).
 
-- Client label: "Each section scores the scenarios the client wrote: class size, revenue and aid, the academic profile, the priority segment, the incentive, what-if tables and the award distribution. Figures are the middle case unless a row says otherwise; definitions and notes on method follow the tables. Build {build}. {data}" (drafted, for review)
+- Client label: "Each section scores the scenarios the client wrote: class size, revenue and aid, the academic profile, the priority segment, the incentive, what-if tables and the award distribution. Figures are the middle case unless a row says otherwise; definitions and notes on method follow the tables. {data}" (drafted, for review)
 - Client definition: The Summary's executive summary.
 - Section A, order -7.4, tier headline
 - Excel: Summary header
@@ -8809,7 +8979,7 @@ Summary subheader (N21).
 - Fed by: none
 - Feeds: none
 - Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
-- References: spec 0E (polish pass); tests: 28
+- References: spec 0E (polish pass); spec 0G item 14 (JL-3: no build id); tests: 28
 
 <a id="OUT-339"></a>
 
@@ -8851,7 +9021,7 @@ Summary header data line: the synthetic seed, or the first and last entering cla
 
 Chart note (N17): one-to-two-sentence executive summary.
 
-- Client label: "The expected class for each scenario, with its likely range as a whisker, against the class cap (dashed line) and the class target (dash). Overview section A has the same figures." (drafted, for review)
+- Client label: "The expected class for each scenario as a dot, with its likely range as a whisker, against the class cap (dashed line) and the class target (dash). Overview section A has the same figures." (drafted, for review)
 - Client definition: The chart's executive summary.
 - Section H, order 980, tier technical
 - Excel: Charts sheet, note under the chart
@@ -8868,7 +9038,7 @@ Chart note (N17): one-to-two-sentence executive summary.
 
 Chart note (N17): one-to-two-sentence executive summary.
 
-- Client label: "First-year net tuition revenue for each scenario, with its likely range as a whisker, against the revenue goal (dashed line). Overview section B has the same figures." (drafted, for review)
+- Client label: "First-year net tuition revenue for each scenario as a dot, with its likely range as a whisker, against the revenue goal (dashed line). Overview section B has the same figures." (drafted, for review)
 - Client definition: The chart's executive summary.
 - Section H, order 981, tier technical
 - Excel: Charts sheet, note under the chart
@@ -8997,6 +9167,40 @@ Chart note (N17): one-to-two-sentence executive summary.
 - Feeds: none
 - Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
 - References: spec 0E (polish pass); tests: 28
+
+<a id="OUT-381"></a>
+
+#### OUT-381 `chart_axis_note`: Chart note: axis not at zero
+
+Sentence appended to a chart note when the chart's fitted value axis does not start at zero.
+
+- Client label: "The vertical axis starts near the lowest value shown, not at zero, so differences between scenarios show." (drafted, for review)
+- Client definition: Added to the note of every chart whose value axis does not start at zero.
+- Section H, order 988.5, tier technical
+- Excel: Charts sheet, note under the chart
+- Unit: text; dimensions: scalar
+- Formula: fixed text
+- Fed by: none
+- Feeds: none
+- Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
+- References: spec 0G item 12 (JL-1); tests: 36
+
+<a id="OUT-382"></a>
+
+#### OUT-382 `PROTECT_WORDS`: Segment protection in words
+
+The segment protection setting in words, in the Checks message that asks for a rebuild when the setting changes; keyed by the setting's value.
+
+- Client label: "below_threshold: segment groups below the first median target trimmed last; above_floor: segment groups from the score floor up trimmed last; none: no segment protection"
+- Client definition: The segment protection in words, for the rebuild message on Checks.
+- Section H, order 1520.5, tier technical
+- Excel: sw/labels.py constant; text as shown in the workbook
+- Unit: text; dimensions: scalar
+- Formula: fixed text
+- Fed by: none
+- Feeds: [CK-038](#CK-038)
+- Role: display; response: N; shock: N; detail: supporting; client-safe: N; status: live
+- References: spec 0G item 2; sw/labels.py; tests: 35
 
 <a id="OUT-350"></a>
 
@@ -9985,7 +10189,7 @@ Rebuild needed when the segment protection setting changes.
 - Excel: Checks sheet, row(s) headed by this text; column B scope, column C result
 - Unit: text; dimensions: scalar
 - Formula: OK or a message
-- Fed by: [IN-065](#IN-065), [CK-003](#CK-003)
+- Fed by: [IN-065](#IN-065), [CK-003](#CK-003), [OUT-382](#OUT-382)
 - Feeds: none
 - Role: derived; response: N; shock: N; detail: supporting; client-safe: Y; status: live
 - References: spec 7; P2-06; spec 0F item 9 (PP-11); tests: 18
@@ -10223,7 +10427,7 @@ Per scenario, when the revenue goal counts all students: a warning naming the ne
 - Excel: Checks sheet, row(s) headed by this text; column B scope, column C result
 - Unit: text; dimensions: scalar
 - Formula: OK or a message
-- Fed by: [IN-035](#IN-035), [IN-036](#IN-036), [IN-137](#IN-137)
+- Fed by: [IN-035](#IN-035), [IN-036](#IN-036), [IN-137](#IN-137), [CK-061](#CK-061)
 - Feeds: none
 - Role: derived; response: N; shock: N; detail: supporting; client-safe: Y; status: live
 - References: spec 0D PD-1.1 item 5 (PD1-07); sw/workbook.py w_checks; spec 0F item 9 (PP-11); tests: 3; 33
@@ -10346,6 +10550,57 @@ Checks message on the acceptable class range: the class target lies outside the 
 - Feeds: [CK-052](#CK-052)
 - Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
 - References: spec 0D PD-1.1 item 2; spec 0E C7; spec 0F item 9 (PP-11); sw/labels.py; tests: 3; 33; 35
+
+<a id="CK-061"></a>
+
+#### CK-061 `CONTINUING_NEGATIVE`: Continuing revenue negative
+
+Checks message on continuing revenue: the paying count times the scenario's tuition, less the continuing award total, is below zero.
+
+- Client label: "Continuing revenue is negative: the continuing students' awards exceed what they pay at this tuition."
+- Client definition: Shown when the revenue goal counts continuing students and their award total is larger than what the paying continuing students are charged at the scenario's tuition.
+- Section H, order 1510.55, tier technical
+- Excel: sw/labels.py constant; text as shown in the workbook
+- Unit: text; dimensions: scalar
+- Formula: fixed text
+- Fed by: none
+- Feeds: [CK-053](#CK-053)
+- Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
+- References: spec 0D PD-1.1 (PD1-07); spec 0G item 2 (PF-02); sw/labels.py; tests: 33; 35
+
+<a id="CK-062"></a>
+
+#### CK-062 `Charts: every plotted value inside its chart's value axis`: Chart axes hold the plotted values
+
+One row per chart with a fitted axis: OK while the smallest and largest plotted values lie inside the axis bounds set at build; otherwise CHART_AXIS_OUT.
+
+- Client label: "Charts: every plotted value inside its chart's value axis"
+- Client definition: Each chart's value axis is fixed when the workbook is built; after a What-If edit a value can fall outside it and be cut off.
+- Section H, order 1510.56, tier technical
+- Excel: Checks sheet, row(s) headed by this text; column B scope, column C result
+- Unit: text; dimensions: scalar
+- Formula: fixed text
+- Fed by: [CK-063](#CK-063)
+- Feeds: none
+- Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
+- References: spec 0G item 12 (JL-1 d); tests: 36
+
+<a id="CK-063"></a>
+
+#### CK-063 `CHART_AXIS_OUT`: Chart axis message
+
+Checks message on the chart-axis row: a plotted value lies outside the axis set at build.
+
+- Client label: "A plotted value lies outside this chart's value axis; rebuild the workbook to refit the axis."
+- Client definition: Shown when a What-If edit moves a charted value past the axis set when the workbook was built.
+- Section H, order 1510.57, tier technical
+- Excel: sw/labels.py constant; text as shown in the workbook
+- Unit: text; dimensions: scalar
+- Formula: fixed text
+- Fed by: none
+- Feeds: [CK-062](#CK-062)
+- Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
+- References: spec 0G item 12 (JL-1 d); sw/labels.py; tests: 36
 
 <a id="layer-internal"></a>
 
@@ -11571,6 +11826,8 @@ The one cell every printed copy of the variation label reads (R51-01): SHOCK_LAB
 | `cap` | [INT-015](#INT-015) |
 | `cell_id` | [IN-115](#IN-115), [LG-007](#LG-007) |
 | `changes` | [OUT-130](#OUT-130) |
+| `chart_axis_note` | [OUT-381](#OUT-381) |
+| `CHART_AXIS_OUT` | [CK-063](#CK-063) |
 | `chart_chances` | [OUT-282](#OUT-282) |
 | `chart_chances_note` | [OUT-343](#OUT-343) |
 | `chart_class` | [OUT-280](#OUT-280) |
@@ -11590,6 +11847,7 @@ The one cell every printed copy of the variation label reads (R51-01): SHOCK_LAB
 | `chart_tuition_note` | [OUT-347](#OUT-347) |
 | `chart_yield` | [OUT-287](#OUT-287) |
 | `chart_yield_note` | [OUT-348](#OUT-348) |
+| `Charts: every plotted value inside its chart's value axis` | [CK-062](#CK-062) |
 | `charts_title` | [OUT-261](#OUT-261) |
 | `Class against cap and acceptable range (a result, not a warning; Middle case)` | [CK-026](#CK-026) |
 | `Class target at most the cap` | [CK-027](#CK-027) |
@@ -11651,6 +11909,7 @@ The one cell every printed copy of the variation label reads (R51-01): SHOCK_LAB
 | `continuing.paying_count` | [IN-036](#IN-036) |
 | `CONTINUING_LABEL` | [OUT-196](#OUT-196) |
 | `CONTINUING_MOVES` | [OUT-197](#OUT-197) |
+| `CONTINUING_NEGATIVE` | [CK-061](#CK-061) |
 | `continuing_note` | [OUT-082](#OUT-082) |
 | `continuing_ntr` | [OUT-044](#OUT-044) |
 | `convention_mean` | [OUT-296](#OUT-296) |
@@ -11834,6 +12093,7 @@ The one cell every printed copy of the variation label reads (R51-01): SHOCK_LAB
 | `NO_SEGMENT_CELLS` | [OUT-221](#OUT-221) |
 | `NOT_USED` | [OUT-300](#OUT-300) |
 | `NOT_USED_ENTERING` | [OUT-211](#OUT-211) |
+| `notes_cases` | [OUT-380](#OUT-380) |
 | `notes_title` | [OUT-258](#OUT-258) |
 | `ntr_change` | [OUT-069](#OUT-069) |
 | `ntr_change_vs_baseline` | [OUT-049](#OUT-049) |
@@ -11926,9 +12186,11 @@ The one cell every printed copy of the variation label reads (R51-01): SHOCK_LAB
 | `pooling_k` | [IN-054](#IN-054) |
 | `pooling_min_admits` | [IN-055](#IN-055) |
 | `position_groups` | [INT-060](#INT-060) |
+| `prepared_line` | [OUT-372](#OUT-372) |
 | `PROB_OVER` | [OUT-184](#OUT-184) |
 | `PROB_UNDER` | [OUT-183](#OUT-183) |
 | `probe_cell` | [CK-017](#CK-017) |
+| `PROTECT_WORDS` | [OUT-382](#OUT-382) |
 | `python` | [OUT-171](#OUT-171) |
 | `q_selected` | [OUT-001](#OUT-001) |
 | `R` | [INT-054](#INT-054) |
@@ -11973,6 +12235,7 @@ The one cell every printed copy of the variation label reads (R51-01): SHOCK_LAB
 | `risk.yield_floor.upper` | [IN-047](#IN-047) |
 | `risk.yield_shift_grid` | [IN-051](#IN-051) |
 | `rm_k` | [INT-053](#INT-053) |
+| `root_scenario_desc` | [OUT-371](#OUT-371) |
 | `S_BASE_NOT_COMPUTED` | [OUT-367](#OUT-367) |
 | `SAVINGS_PER_LOST` | [OUT-226](#OUT-226) |
 | `Scenario` | [LG-001](#LG-001) |
@@ -12032,6 +12295,7 @@ The one cell every printed copy of the variation label reads (R51-01): SHOCK_LAB
 | `shapes_plausible` | [OUT-334](#OUT-334) |
 | `shapes_target_outside` | [OUT-370](#OUT-370) |
 | `shapes_title` | [OUT-332](#OUT-332) |
+| `shapes_variation` | [OUT-379](#OUT-379) |
 | `share_at_or_above_t` | [OUT-014](#OUT-014) |
 | `shift_pts` | [OUT-095](#OUT-095) |
 | `shock source` | [OUT-169](#OUT-169) |
@@ -12043,6 +12307,11 @@ The one cell every printed copy of the variation label reads (R51-01): SHOCK_LAB
 | `status (trim)` | [INT-058](#INT-058) |
 | `STEP_SIZES` | [OUT-154](#OUT-154) |
 | `STICKER_LABEL` | [OUT-187](#OUT-187) |
+| `stmt_assumption` | [OUT-378](#OUT-378) |
+| `stmt_chances` | [OUT-375](#OUT-375) |
+| `stmt_response` | [OUT-374](#OUT-374) |
+| `stmt_segment_allocated` | [OUT-377](#OUT-377) |
+| `stmt_segment_assumed` | [OUT-376](#OUT-376) |
 | `Summary expected class equals the Ledger total` | [CK-033](#CK-033) |
 | `summary_exec` | [OUT-338](#OUT-338) |
 | `summary_title` | [OUT-337](#OUT-337) |
@@ -12112,4 +12381,5 @@ The one cell every printed copy of the variation label reads (R51-01): SHOCK_LAB
 | `yield_strip[p_median_{measure}_{t}]` | [OUT-094](#OUT-094) |
 | `yield_strip[p_ntr_y1_ge_target]` | [OUT-092](#OUT-092) |
 | `ypool` | [INT-011](#INT-011) |
+| `ytd_line` | [OUT-373](#OUT-373) |
 | `Z90` | [INT-038](#INT-038) |

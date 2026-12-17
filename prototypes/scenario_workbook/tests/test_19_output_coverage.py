@@ -717,10 +717,12 @@ def test_award_changes_exclude_ignored_entries():
     ctx = {"shock_source": "illustrative"}
     assert narrative.text(narrative.changes_parts(True), v, ctx).endswith(
         "Awards changed in 2 applicant groups; admit rates changed in 0 groups. " + labels.AWARDS_IGNORED_ONE)
-    assert narrative.text(narrative.changes_parts(False), dict(v, awards_ignored=0), ctx) == \
-        "Baseline: no parent scenario."
-    assert narrative.text(narrative.changes_parts(False), dict(v, awards_ignored=3), ctx) == \
-        "Baseline: no parent scenario. " + labels.AWARDS_IGNORED_MANY.format(k=3)
+    # [v0.6.9, JL-6] the scenario with no parent reads the dictionary's product text with its name
+    root = narrative.root_text("Baseline")
+    assert root == "Baseline is the parent scenario from which the others are built."
+    assert narrative.text(narrative.changes_parts(False, root), dict(v, awards_ignored=0), ctx) == root
+    assert narrative.text(narrative.changes_parts(False, root), dict(v, awards_ignored=3), ctx) == \
+        root + " " + labels.AWARDS_IGNORED_MANY.format(k=3)
 
 
 def _sk_stub(cfg):

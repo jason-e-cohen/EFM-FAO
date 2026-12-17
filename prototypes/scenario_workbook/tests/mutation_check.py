@@ -80,7 +80,8 @@ EXCEL_TESTS = ["test_03_excel_equals_python.py", "test_06_reproduce.py", "test_0
                "test_10_render.py",
                "test_09_reconciliation.py", "test_18_v06_blocks.py", "test_23_above_floor.py",
                "test_26_marker_excel.py", "test_27_fix_pass.py", "test_29_charts.py", "test_30_two_part_s.py",
-               "test_32_pd1.py", "test_33_pd11.py", "test_34_polish.py", "test_35_polish_fix.py"]
+               "test_32_pd1.py", "test_33_pd11.py", "test_34_polish.py", "test_35_polish_fix.py",
+               "test_36_final_polish.py"]
 DESELECT = []          # node-id prefixes passed to pytest --deselect (set from the command line)
 
 # (id, source, file, old, new, description). `old` must occur exactly once in the file.
@@ -1306,6 +1307,24 @@ def _retarget_fix(lst):
 MUTANTS = _retarget_fix(MUTANTS) + FIX_MUTANTS
 EXCEL_MUTANTS = _retarget_fix(EXCEL_MUTANTS) + FIX_EXCEL_MUTANTS
 
+# Final polish follow-up [spec 0G]: its mutants, and earlier mutants retargeted where this pass rewrote their target
+# text (tests/mutants_final.py)
+from mutants_final import FINAL_EXCEL_MUTANTS, FINAL_MUTANTS, RETARGETED_FINAL  # noqa: E402
+
+
+def _retarget_final(lst):
+    out = []
+    for m in lst:
+        if m[0] in RETARGETED_FINAL:
+            o, n, note = RETARGETED_FINAL[m[0]]
+            m = (m[0], m[1], m[2], o, n, f"{m[5]} [retargeted in the final polish follow-up: {note}]")
+        out.append(m)
+    return out
+
+
+MUTANTS = _retarget_final(MUTANTS) + FINAL_MUTANTS
+EXCEL_MUTANTS = _retarget_final(EXCEL_MUTANTS) + FINAL_EXCEL_MUTANTS
+
 # Survivors accepted because they cannot change any result on valid input: id -> reason. Empty unless a run shows
 # a survivor that meets that bar.
 EQUIVALENT = {}
@@ -1402,7 +1421,7 @@ def run_one(m, timeout, excel, base_count):
 # [v0.6.8, PP-14] Statuses. A run that reaches the time limit is "timeout", never "caught": no test failed, and a loaded
 # machine can cause it as easily as the mutant. A timeout or a survivor is unresolved until a rerun with --only catches
 # the mutant by a failing test.
-UNRESOLVED = ("survived", "timeout", "not applied", "count mismatch")
+UNRESOLVED = ("survived", "timeout", "not applied", "count mismatch", "not run")   # [v0.6.9, PF-04] "not run"
 
 
 def classify(mid, code, collected, base_count):
@@ -1422,18 +1441,25 @@ def exit_status(results):
     return 1 if any(r["status"] in UNRESOLVED for r in results) else 0
 
 
-def combine(full, reruns):
-    """[v0.6.8, PP-14] The standing of each mutant of a full run once the later reruns (--only) are read, in time order:
-    a rerun that catches a mutant by a failing test resolves it; a later rerun's status replaces an earlier one's.
+def combine(full, reruns, defined=None):
+    """[v0.6.8, PP-14] The standing of each mutant once the full run and the later reruns (--only) are read, in time
+    order: a rerun that catches a mutant by a failing test resolves it; a later rerun's status replaces an earlier one's.
     full and reruns are report dicts (as written by main); reruns of the other mode are ignored. Returns {id: result}
-    with a "resolved_by" key on every result a rerun replaced."""
+    with a "resolved_by" key on every result a rerun replaced. [v0.6.9, PF-04] defined (the IDs of the mode's mutant
+    list): a mutant first run in a rerun counts from that rerun; a defined mutant with no result at all is "not run"
+    (unresolved), so a mutant added after the full run cannot be left out of the standing."""
     out = {r["id"]: dict(r) for r in full["results"]}
     for rr in sorted(reruns, key=lambda d: d.get("finished", "")):
         if rr.get("mode") != full.get("mode"):
             continue
         for r in rr["results"]:
-            if r["id"] in out:
+            if r["id"] in out or (defined is not None and r["id"] in defined):
                 out[r["id"]] = dict(r, resolved_by=rr.get("name", "rerun"))
+    if defined is not None:
+        for i in defined:
+            if i not in out:
+                out[i] = {"id": i, "status": "not run"}
+        out = {i: r for i, r in out.items() if i in set(defined)}     # a mutant no longer defined has no standing
     return out
 
 
@@ -1551,13 +1577,14 @@ def standing(excel, out_dir=None):
             d = json.load(f)
         if d.get("finished", "") >= t_full and t_full:
             reruns.append(d)
-    res = combine(full, reruns)
+    res = combine(full, reruns, defined=[m[0] for m in (EXCEL_MUTANTS if excel else MUTANTS)])   # [v0.6.9, PF-04]
     counts = {}
     for r in res.values():
         counts[r["status"]] = counts.get(r["status"], 0) + 1
     print(f"{'Excel' if excel else 'Python'} mode, full run {t_full or '(no time recorded)'} and {len(reruns)} "
           f"later rerun(s): " + ", ".join(f"{v} {k}" for k, v in sorted(counts.items())))
     open_ = sorted(i for i, r in res.items() if r["status"] in UNRESOLVED)
+    print(f"defined mutants: {len(res)}")
     print("unresolved: " + (", ".join(f"{i} ({res[i]['status']})" for i in open_) if open_ else "none"))
     return 1 if open_ else 0
 

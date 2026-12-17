@@ -25,7 +25,7 @@ import pytest
 from openpyxl.utils import get_column_letter
 
 from conftest import ROOT
-from sw import lo
+from sw import dictionary as DD, lo
 
 PHASE4 = os.path.join(ROOT, "output", "phase4")
 LINE_PT = 11.0          # a line of 9 pt text
@@ -48,7 +48,7 @@ def layout_problems(sections_path):
     wb = openpyxl.load_workbook(sections_path)
     bad = []
     for ws in wb.worksheets:
-        title = ws.oddHeader.center.text
+        title = str(ws.cell(1, 1).value)
         maxc = max([c for c in range(1, ws.max_column + 1)
                     if any(ws.cell(r, c).value not in (None, "") for r in range(1, ws.max_row + 1))]
                    + [m.max_col for m in ws.merged_cells.ranges])                 # the printed columns
@@ -123,7 +123,7 @@ def test_render_summary_pdf(main_wb, lo_profile):
     bad = layout_problems(keep)
     assert not bad, bad[:10]
     wb = openpyxl.load_workbook(keep)
-    titles = [ws.oddHeader.center.text for ws in wb.worksheets]
+    titles = [str(ws.cell(1, 1).value) for ws in wb.worksheets]
     assert not any(t.startswith(lo.SKIP_PREFIX) for t in titles)          # R4-01: working values not printed
     assert not any(t.startswith("Interface contract") for t in titles)     # Phase 4.2: nor the contract ranges
     # the Summary sheet itself: the working values and the contract ranges lie below its print area
@@ -147,7 +147,7 @@ def test_render_summary_pdf(main_wb, lo_profile):
                    if any(sh.cell(r, c).value not in (None, "") for r in range(1, sh.max_row + 1)))
         cov = lo._merged_at(sh)[1]
         assert all(lo.is_title(sh.cell(1, c)) for c in range(1, maxc + 1) if (1, c) not in cov), \
-            sh.oddHeader.center.text
+            str(sh.cell(1, 1).value)
         filled += 1
     assert filled >= 10
 
@@ -160,7 +160,7 @@ def test_layout_check_catches_cut_text(main_wb, lo_profile, tmp_path):
     wb = openpyxl.load_workbook(keep)
     from copy import copy
     # Phase 5: figure rows leave column B empty (units are in the label), so the sample is a long label in section C
-    ws = next(w for w in wb.worksheets if w.oddHeader.center.text.startswith("C. "))
+    ws = next(w for w in wb.worksheets if str(w.cell(1, 1).value).startswith("C. "))
     top, _ = lo._merged_at(ws)
     r = next(r for r in range(2, ws.max_row + 1) if isinstance(ws.cell(r, 1).value, str)
              and len(ws.cell(r, 1).value) > 80 and top.get((r, 1), (1, 2))[1] <= 2
@@ -202,7 +202,7 @@ def py_sections(tmp_path_factory):
 
 
 def _by_title(path):
-    return {ws.oddHeader.center.text: ws for ws in openpyxl.load_workbook(path).worksheets}
+    return {str(ws.cell(1, 1).value): ws for ws in openpyxl.load_workbook(path).worksheets}
 
 
 def test_section_layout_without_libreoffice(py_sections):
@@ -227,15 +227,14 @@ def test_section_layout_without_libreoffice(py_sections):
         # the first section, so it reads on one line (unmerged, the wrap pass stacks it in column C)
         first = openpyxl.load_workbook(p).worksheets[0]
         # [v0.6.7, item 1] the header's label line is merged from column A across the scenario columns
-        r_sh = next(r for r in range(1, 6) if str(first.cell(r, 1).value or "").startswith(labels.RESPONSE_LABEL))
+        r_sh = next(r for r in range(1, 6) if str(first.cell(r, 1).value or "").startswith(DD.lab("stmt_response")))
         span = lo._merged_at(first)[0].get((r_sh, 1))
         assert span and span[1] - span[0] >= 3, (hold, span)
         assert any(m.min_row == r_sh and m.min_col == 1 and m.max_col >= 6 for m in src.merged_cells.ranges)
         # the workbook's own title rows carry the fill across the scenario columns
         trows = [r for r in range(1, src.max_row + 1) if lo.is_title(src.cell(r, 1))]
         assert len(trows) >= 10 and all(lo.is_title(src.cell(r, 4)) for r in trows)
-        from sw import dictionary as DD
-        ct = next(ws for t, ws in secs.items() if t == lo.page_title("F. " + DD.label("OUT-115")))     # v0.6.5
+        ct = next(ws for t, ws in secs.items() if t == ("F. " + DD.label("OUT-115")))     # v0.6.5
         hr = next(r for r in range(2, ct.max_row + 1) if lo._is_header(ct.cell(r, 1)))
         # [v0.6.7, item 4 F] the printed class-size table has no status or expected-class column; an unreachable row
         # prints "--" in its figure cells, explained once in the footnote
@@ -244,23 +243,23 @@ def test_section_layout_without_libreoffice(py_sections):
         # (the "--" rule itself: test 3 compares every display cell with Python)
         text = [str(ct.cell(r, c).value) for r in range(1, ct.max_row + 1) for c in range(1, ct.max_column + 1)]
         assert any(t.startswith(labels.CT_FOOTNOTE[:40]) for t in text)
+        # [v0.6.9, PF-03] the whole title in A:B, which repeat on every page; nothing of it to the right
         full = "F. " + DD.label("OUT-115")
-        assert ct.cell(1, 1).value == lo.page_title(full, cap=45) == "F. What does a smaller class cost?"
-        assert ct.cell(1, 3).value and full.endswith(ct.cell(1, 3).value)
-        assert ct.cell(2, 1).value in (None, "") and str(ct.cell(2, 3).value).startswith(labels.RESPONSE_LABEL)
+        assert ct.cell(1, 1).value == full and ct.cell(1, 1).value.startswith("F. What does a smaller class cost?")
+        assert ct.cell(1, 3).value in (None, "")
+        assert ct.cell(2, 1).value in (None, "") and str(ct.cell(2, 3).value).startswith(DD.lab("stmt_response"))
         # the three whole-JD-program rows read as one line under the entering-class goal
         sb = next(w for t, w in secs.items() if t.startswith("B. "))
         vals = [sb.cell(r, c).value for r in range(1, sb.max_row + 1) for c in range(1, sb.max_column + 1)]
         assert labels.NOT_USED not in vals and vals.count(DD.lab("jd_rows_collapsed")) == 1
         assert labels.NOT_USED_ENTERING in vals
-    from sw import dictionary as DD
     u, h = _by_title(py_sections[False][0]), _by_title(py_sections[True][0])
-    held_secs = [lo.page_title("F. " + DD.label(x)) for x in ("OUT-099", "OUT-087", "OUT-115", "OUT-111")]
+    held_secs = ["F. " + DD.label(x) for x in ("OUT-099", "OUT-087", "OUT-115", "OUT-111")]
     assert set(held_secs) <= set(u)
     for t in held_secs:
         heads_h = [c.value for row in h[t].iter_rows() for c in row if lo._is_header(c)]
         assert labels.HELD_COLUMNS in heads_h, t
-    t = lo.page_title("F. " + DD.label("OUT-099"))
+    t = ("F. " + DD.label("OUT-099"))
 
     def width(ws):
         maxc = max(c for c in range(1, ws.max_column + 1)
@@ -301,7 +300,7 @@ def test_layout_check_catches_figure_column_run_on(main_wb, lo_profile, tmp_path
     from copy import copy
     from sw import labels
     wb = openpyxl.load_workbook(_sections(main_wb, lo_profile))
-    ws = next(w for w in wb.worksheets if w.oddHeader.center.text.startswith("B. "))
+    ws = next(w for w in wb.worksheets if str(w.cell(1, 1).value).startswith("B. "))
     # v0.6.5 (P5-2): the render now prints the not-used rows as one merged line, so the text is planted in the last
     # scenario column of a figure row, as the Nov 20 render had it
     hr = next(r for r in range(2, ws.max_row + 1) if lo._is_header(ws.cell(r, 1)))
@@ -324,8 +323,7 @@ def test_layout_check_catches_crowded_header(main_wb, lo_profile, tmp_path):
     """Phase 4.2, section 7: a header that fits its column only to within less than a space of the next header's text
     (the Nov 20 "mean ntr_y1" beside "P(ntr_y1 at or above target)") is a layout problem."""
     wb = openpyxl.load_workbook(_sections(main_wb, lo_profile))
-    from sw import dictionary as DD
-    ws = next(w for w in wb.worksheets if w.oddHeader.center.text == lo.page_title("F. " + DD.label("OUT-087")))
+    ws = next(w for w in wb.worksheets if str(w.cell(1, 1).value) == ("F. " + DD.label("OUT-087")))
     hr = next(r for r in range(2, ws.max_row + 1) if lo._is_header(ws.cell(r, 1)))
     head = DD.label("OUT-088")                                   # Phase 5: "Expected class"
     c = next(c for c in range(2, ws.max_column) if ws.cell(hr, c).value == head)
@@ -393,9 +391,12 @@ def test_render_overview_and_charts(main_wb, lo_profile, tmp_path):
     m = re.match(r"^\$(\d+):\$(\d+)$", str(ov.print_title_rows))
     assert m, ov.print_title_rows
     lr, hr = int(m.group(1)), int(m.group(2))
-    assert str(ov.cell(lr, 1).value).count(labels.RESPONSE_LABEL) == 1 and ov.cell(hr, 1).value == "Figure"
+    assert str(ov.cell(lr, 1).value).count(DD.lab("stmt_response")) == 1 and ov.cell(hr, 1).value == "Figure"
     assert ov.cell(1, 1).value == "Overview: Scenarios at a Glance"
-    assert (lr, hr) == (2, 4) and not ov.row_breaks.brk, (lr, hr, [b.id for b in ov.row_breaks.brk])
+    # [v0.6.9, JL-4] the date line in row 2; [v0.6.9, PF-05] a page break only before a section heading
+    heads = lo.heading_rows(ov, hr + 1)
+    assert (lr, hr) == (3, 5) and all(b.id + 1 in heads for b in ov.row_breaks.brk), \
+        (lr, hr, [b.id for b in ov.row_breaks.brk])
     texts = [ov.cell(r, c).value for r in range(1, ov.max_row + 1) for c in range(3, ov.max_column + 1)]
     assert labels.PROB_UNDER in texts                                 # the synthetic GPA median is under 5%
     probs = [ov.cell(r, c) for r in range(1, ov.max_row + 1) for c in range(3, ov.max_column + 1)

@@ -421,7 +421,7 @@ def test_negative_continuing_revenue_warns_in_python(tmp_path):
         for s in run.scenarios:
             c = config.continuing_ntr(run.cfg, run.lcs[s.name]["middle"].tuition)
             assert (c < 0) == neg
-            want = WB.CONTINUING_NEGATIVE.format(usd=f"{labels.xl(c):,.0f}") if neg else "OK"
+            want = WB.CONTINUING_NEGATIVE if neg else "OK"
             assert ck[s.name] == want, (s.name, ck[s.name])
 
 
@@ -453,6 +453,6 @@ def test_negative_continuing_revenue_warns_in_excel(main_wb, lo_profile):
     for s in run.scenarios:
         c = config.continuing_ntr(cfg2, run.lcs[s.name]["middle"].tuition)
         assert c < 0
-        assert ck[s.name] == WB.CONTINUING_NEGATIVE.format(usd=f"{labels.xl(c):,.0f}"), ck[s.name]
+        assert ck[s.name] == WB.CONTINUING_NEGATIVE, ck[s.name]
     built = openpyxl.load_workbook(main_wb["recalc_path"], data_only=True)
     assert set(_checks(built, CONT_CHECK).values()) == {"OK"}

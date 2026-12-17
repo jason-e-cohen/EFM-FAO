@@ -109,24 +109,27 @@ def test_about_sheet_before_the_overview(py_build):
     assert names[:4] == ["README", ABOUT, "Overview", "Charts"], names[:4]
     ws = wb[ABOUT]
     assert ws.cell(1, 1).value == DD.lab("about_title")
-    assert labels.RESPONSE_LABEL in str(ws.cell(2, 1).value)
+    # [v0.6.9, JL-2, JL-4] the date line under the title, then the plain-language statement
+    assert str(ws.cell(2, 1).value).startswith(DD.lab("prepared_line", date="\x00").split("\x00")[0])
+    assert str(ws.cell(3, 1).value).startswith(DD.lab("stmt_response"))
     texts = _about_texts(wb)
     for key in ("key_terms_title", "scenarios_title", "shapes_title", "key_term_mean"):
         assert any(DD.plain(DD.lab(key))[:30] in t for t in texts), key
     assert not any(labels.DASH_LEGEND in t for t in texts), "dash legend on About though every scenario has a description"
     assert labels.FIXED_PLAN_NOTE in texts
-    assert re.match(r"^\$?2:\$?2$", str(ws.print_title_rows)), ws.print_title_rows
+    assert re.match(r"^\$?3:\$?3$", str(ws.print_title_rows)), ws.print_title_rows
 
 
 def test_overview_one_table_page_with_freeze(py_build):
-    """[v0.6.8, N47] The Overview: title, label line, the dash legend, then the table's header in row 4; no page break;
-    rows 2 to 4 repeat; panes frozen at B5 (the header and column A stay in view)."""
+    """[v0.6.8, N47] The Overview: title, [v0.6.9] date line, statement, the dash legend, then the table's header in
+    row 5; no page break; rows 3 to 5 repeat; panes frozen at B6 (the header and column A stay in view)."""
     ws = py_build["vals"]["Overview"]
     assert ws.cell(1, 1).value == DD.lab("overview_title")
-    assert labels.RESPONSE_LABEL in str(ws.cell(2, 1).value)
-    assert ws.cell(3, 1).value == labels.DASH_LEGEND
-    assert ws.freeze_panes == "B5"
-    assert re.match(r"^\$?2:\$?4$", str(ws.print_title_rows)), ws.print_title_rows
+    # [v0.6.9, JL-2, JL-4] the date line, then the statement, the legend and the header (row 5)
+    assert str(ws.cell(3, 1).value).startswith(DD.lab("stmt_response"))
+    assert ws.cell(4, 1).value == labels.DASH_LEGEND
+    assert ws.freeze_panes == "B6"
+    assert re.match(r"^\$?3:\$?5$", str(ws.print_title_rows)), ws.print_title_rows
     assert not ws.row_breaks.brk
     keys = [ws.cell(r, 1).value for r in range(1, 6)]
     assert DD.lab("key_terms_title") not in keys
@@ -319,6 +322,20 @@ def test_harness_rerun_standing(harness):
     assert harness.exit_status(list(harness.combine(full, [r1]).values())) == 1
 
 
+def test_harness_standing_counts_every_defined_mutant(harness):
+    """[v0.6.9, PF-04] A mutant first run in a rerun counts from it; a defined mutant with no result is "not run" and
+    unresolved; a result for a mutant no longer defined is dropped."""
+    full = {"mode": "python", "finished": "t1", "results": [{"id": "A", "status": "caught"},
+                                                              {"id": "Z", "status": "survived"}]}
+    r1 = {"mode": "python", "finished": "t2", "name": "r1", "results": [{"id": "B", "status": "caught"}]}
+    out = harness.combine(full, [r1], defined=["A", "B", "C"])
+    assert set(out) == {"A", "B", "C"}
+    assert out["B"]["status"] == "caught" and out["B"]["resolved_by"] == "r1"
+    assert out["C"]["status"] == "not run" and "not run" in harness.UNRESOLVED
+    assert harness.exit_status(list(out.values())) == 1
+    assert harness.exit_status(list(harness.combine(full, [r1], defined=["A", "B"]).values())) == 0
+
+
 # ---- PP-02: the small-cell refusal ------------------------------------------------------------------------------
 
 def test_small_cell_policy_refused(tmp_path):
@@ -333,6 +350,13 @@ def test_small_cell_policy_refused(tmp_path):
     with pytest.raises(ConfigError, match="small-cell suppression is not built"):
         reproduce.from_fixture(str(tmp_path / "no_such_fixture.xlsx"), cfg_path=cp)
     assert config.load(SYN)["client"]["small_cell_policy"] == "none"
+    # [v0.6.9, PF-12] a null or empty policy is refused by the reproduce path before the fixture is read
+    for v in (None, "", "  "):
+        cp2 = _cfg_with(str(tmp_path), lambda raw, v=v: raw.setdefault("client", {}).update(small_cell_policy=v))
+        with pytest.raises(ConfigError, match="small_cell_policy is missing or empty"):
+            reproduce.from_fixture(str(tmp_path / "no_such_fixture.xlsx"), cfg_path=cp2)
+        with pytest.raises(ConfigError):
+            config.load(cp2)
 
 
 # ---- PP-03: the Excel comparison and a local config -------------------------------------------------------------
@@ -381,6 +405,78 @@ def test_checks_text_client_safe(py_build, repro_build):
                 v = ws.cell(r, c).value
                 if isinstance(v, str):
                     assert not keys.search(v), (r, c, v)
+
+
+# [v0.6.9, PF-02] every message, fired or not: a config key (snake_case, or dotted such as continuing.awards_usd) or a
+# code name in a message is a slip; template fields ({usd}) are filled in and do not count
+_KEYS = re.compile(r"\b[a-z]+_[a-z_]+\b|\b[a-z]+\.[a-z_]+\b|\b[A-Z]+_[A-Z_]+\b")
+# constants of sw/labels.py that never reach a client page: the README sheet's analyst note and the build log's notice
+_ANALYST_ONLY = {"NEED_DEPARTURE_NOTE": "README sheet (analyst)", "MARGINAL_ADMIT_NOTE": "build log and RunLog notes"}
+
+
+def _bare(t):
+    return re.sub(r"\{[^}]*\}", "", t)
+
+
+def test_every_message_constant_client_safe():
+    """[v0.6.9, PF-02] Every text constant in sw/labels.py, with its template fields taken out, carries no config key or
+    code name (the analyst-only constants listed above excepted, each with where it prints); CK-053's message reads as
+    0G item 2 gives it."""
+    assert labels.CONTINUING_NEGATIVE == ("Continuing revenue is negative: the continuing students' awards exceed what "
+                                          "they pay at this tuition.")
+    assert WB.CONTINUING_NEGATIVE == labels.CONTINUING_NEGATIVE
+    bad = {k: _KEYS.findall(_bare(v)) for k, v in vars(labels).items()
+           if k.isupper() and isinstance(v, str) and k not in _ANALYST_ONLY and _KEYS.search(_bare(v))}
+    assert not bad, bad
+    for k in _ANALYST_ONLY:
+        assert hasattr(labels, k), k
+
+
+def _checks_writer_literals():
+    """The text literals of the Checks writer (Book.w_checks and Book._checks_reproduce): Python strings with a space
+    and the Excel literals quoted inside formula pieces, less the values a formula compares against ("all_jd")."""
+    import ast
+    import inspect
+    import textwrap
+    out = []
+    for fn in (WB.Book.w_checks, WB.Book._checks_reproduce):
+        tree = ast.parse(textwrap.dedent(inspect.getsource(fn)))
+        for node in ast.walk(tree):
+            if not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
+                continue
+            t = node.value
+            if '"' in t:
+                for m in re.finditer(r'(=|<>)?"((?:[^"]|"")*)"', t):
+                    if not m.group(1):
+                        out.append(m.group(2))
+            elif " " in t and not t.startswith(("IF(", "SUM", "COUNT", "AND(", "OR(")):
+                out.append(t)
+    return out
+
+
+def test_every_checks_writer_message_client_safe(py_build):
+    """[v0.6.9, PF-02] Every message literal in the Checks writer and every quoted literal in a Checks formula of the
+    built workbook (a branch that does not fire in this build included) carries no config key or code name."""
+    lits = _checks_writer_literals()
+    assert any("within budget" in t for t in lits)                   # the scan reaches the writer's literals
+    bad = [t for t in lits if _KEYS.search(_bare(t))]
+    assert not bad, bad
+    ws = py_build["formulas"]["Checks"]
+    seen = 0
+    for row in ws.iter_rows(min_row=3):
+        for cell in row[:3]:
+            v = cell.value
+            if not (isinstance(v, str) and v.startswith("=")):
+                continue
+            for m in re.finditer(r'(=|<>)?"((?:[^"]|"")*)"', v):
+                if m.group(1):
+                    continue
+                seen += 1
+                assert not _KEYS.search(_bare(m.group(2))), (cell.coordinate, m.group(2))
+    assert seen > 50
+    ck = [c.value for row in ws.iter_rows(min_row=3) for c in row[:3] if isinstance(c.value, str)]
+    assert any(labels.CONTINUING_NEGATIVE.replace("'", "''")[:40] in v or labels.CONTINUING_NEGATIVE[:40] in v
+               for v in ck)                                         # CK-053's branch is in the formula, unfired
 
 
 # ---- LibreOffice ------------------------------------------------------------------------------------------------

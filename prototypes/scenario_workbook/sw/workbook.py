@@ -66,11 +66,17 @@ PROBE_EXPR = "0.35/0.14"
 REPRO_SHEETS = ["README", "Inputs", "History", "Response", LEVERS, "Ledger_Low", "Ledger_Middle", "Ledger_High",
                 "Summary", "Distribution", "Checks", "Reproduce", "RunLog"]
 MODE_LABEL = {"live": "Live", "reproduce": "Reproduce"}
+# [v0.6.9, JL-1] charts: rows (20 px each) of a chart printed two to a page and one to a page; the value-axis fit; the
+# inner plot area as a share of the chart, with the legend beside it (right) or without one
+CHART_ROWS_TWO, CHART_ROWS_ONE = 14, 30
+AXIS_PAD, AXIS_STEPS_TARGET, AXIS_STEPS_MIN, AXIS_STEPS_MAX = 0.05, 6, 5, 8
+PLOT_LAYOUT_LEGEND = {"x": 0.08, "y": 0.14, "width": 0.70, "height": 0.66}
+PLOT_LAYOUT = {"x": 0.08, "y": 0.14, "width": 0.80, "height": 0.66}
+PLOT_TALL = {"y": 0.08, "height": 0.80}
 LABEL_CHARS = 62        # characters per line of a column-A Summary label (46 wide, Arial 9) [R4-02]
 SCEN_CHARS = 17.5       # characters per line of a scenario column (14 wide, Arial 9)
 POOL_PARTS_TITLE = "Working values: pool strip split at m = 1 (not printed)"        # R4-01
-CONTINUING_NEGATIVE = ("warning: continuing revenue is negative (${usd}): continuing.awards_usd exceeds "
-                       "continuing.paying_count x tuition")                                        # PD-1.1, PD1-07
+CONTINUING_NEGATIVE = labels.CONTINUING_NEGATIVE                     # PD-1.1, PD1-07; plain words [v0.6.9, PF-02]
 CONTRACT_TITLE = "Interface contract ranges (named ranges read by other tools), every case (not printed)"  # PP-12
 LEVER_FIELDS = [  # (field, dictionary id of its plain label, kind): kind num, int01, text, opt (optional number)
     ("description", "IN-091", "text"), ("plan_year", "IN-092", "num"), ("tuition_increase_pct", "IN-093", "num"),
@@ -204,10 +210,12 @@ class Book:
             if not tok:
                 continue
             if tok == SEG_ASM:
+                # [v0.6.9, JL-2] the statement's What-If part, in plain words, while any scenario sets a shift or lift
                 x, v = self.assume_x()
+                part = " " + DD.lab("stmt_assumption")
                 if v:
-                    val.append(" " + labels.ASSUMPTION_LABEL + ".")
-                parts.append(f'IF({x}>0,{xs(" " + labels.ASSUMPTION_LABEL + ".")},"")')
+                    val.append(part)
+                parts.append(f'IF({x}>0,{xs(part)},"")')
             elif tok.startswith(SEG_A):
                 pre, post = tok[1:-1].split(SEG_L, 1)
                 if self.shock_on:
@@ -2001,7 +2009,7 @@ class Book:
 
     def w_summary(self, dry):
         """Summary (spec v0.6.4 section 0B, CP-3): sections A class size, B revenue and aid, C academic profile, D
-        priority segment, E incentive, F what-if tables, G award distribution, then the scenarios in words, H technical
+        priority segment, E incentive, F what-if tables, G award distribution, then Scenario Descriptions, H technical
         detail, Definitions and Notes on method. Every label, its section, order and tier come from the dictionary
         (sw/dictionary.py); within a section headline rows come first, then standard rows; technical rows move to H.
         Below the print area: the interface-contract ranges and the pool strip's working values."""
@@ -2068,8 +2076,9 @@ class Book:
             for rows, c0, c1, blocks in self.tables:
                 self.style_rows("Summary", rows, c0, c1, blocks)
             ws = self.ws["Summary"]
-            ws.freeze_panes(4, 2)
+            ws.freeze_panes(5, 2)                   # [v0.6.9, JL-4] title, date, summary, label line, legend
             ws.print_area(0, 0, r_print - 1, c_print)
+            self.page_header("Summary")
             ws.repeat_columns(0, 1)
             self.summary_print_rows = r_print
 
@@ -2122,22 +2131,50 @@ class Book:
             return labels.SEGMENT_ALLOCATED_LABEL                                   # [v0.6.6, BR-8]
         return ""
 
-    def labline_text(self, chances=True, segment=False, assumption=None, fixed_plan=True):
-        """[v0.6.7, item 1] The label line of a printed page: RESPONSE_LABEL; with chances or likely ranges on the page,
-        the year-to-year variation label (live, R51-01) and the fixed-plan note; the segment-share label and
-        ASSUMPTION_LABEL where they apply (assumption None: live, while any scenario sets a yield shift or an
-        application lift on What-If; True: always, on the yield what-if). fixed_plan=False [v0.6.8, N47]: a page that
-        prints the fixed-plan note in its own text (About These Figures) leaves it out of the line."""
-        t = labels.RESPONSE_LABEL + "."
+    def seg_statement(self):
+        """[v0.6.9, JL-2] The statement's segment part (assumed share, or shares from state totals), or ""."""
+        segs = self.cfg["segments"]
+        if not segs:
+            return ""
+        m = segs[0].get("members_label") or ""
+        members = f" ({m})" if m else ""
+        if segs[0]["share_source"] == "assumed":
+            return DD.lab("stmt_segment_assumed", members=members, residency=self.def_ctx()["residency"])
+        if segs[0]["share_source"] == "client_counts":
+            return DD.lab("stmt_segment_allocated", members=members)
+        return ""
+
+    def labline_text(self, chances=True, segment=False, assumption=None):
+        """[v0.6.9, JL-2] The page statement, in place of the analyst label line (0E item 1): one short plain-language
+        statement from the parts that apply, all in the dictionary: always the response part; where chances or likely
+        ranges print, the ranges-and-chances part; where priority-segment figures print, the segment part; the What-If
+        part while any scenario sets a yield shift or an application lift (assumption None: live on What-If; True:
+        always; False: never). RESPONSE_LABEL, SHOCK_LABEL and the other analyst labels stay in code, the Ledger,
+        technical sheets and Notes on method."""
+        t = DD.lab("stmt_response")
         if chances:
-            t += self.shock_seg(" ") + (" " + labels.FIXED_PLAN_NOTE if fixed_plan else "")
-        if segment and self.seg_label():
-            t += " " + self.seg_label() + "."
+            t += " " + DD.lab("stmt_chances")
+        if segment and self.seg_statement():
+            t += " " + self.seg_statement()
         if assumption:
-            t += " " + labels.ASSUMPTION_LABEL + "."
+            t += " " + DD.lab("stmt_assumption")
         elif assumption is None:
             t += SEG_ASM
         return t
+
+    def has_segment_figures(self, sec):
+        """[v0.6.9, JL-2] Whether a Summary section prints priority-segment figures: section D, the Scenario
+        Descriptions (segment enrolled), section E when an incentive is aimed at the segment, section H when it holds
+        rows moved from D."""
+        if not self.cfg["segments"]:
+            return False
+        if sec in ("D", "narratives"):
+            return True
+        if sec == "E":
+            return any(s.bonus_scope == "segment" and (s.bonus_usd or 0) > 0 for s in self.S)
+        if sec == "H":
+            return any(x[0] == "D" for x in self.h_rows)
+        return False
 
     def s_labline(self, text):
         """[v0.6.7, item 1] The label line: one row under the section title, merged across the section, in the
@@ -2209,15 +2246,35 @@ class Book:
             return DD.lab("data_line_synthetic", seed=str(m.get("data_seed", "")))
         return DD.lab("data_line_client", first=f"{min(self.cohorts)}", last=f"{max(self.cohorts)}")
 
+    def date_line(self):
+        """[v0.6.9, JL-3, JL-4, JL-7] "Prepared {Month D, YYYY}" from --prepared (RunLog), with "Applications to date as of
+        {date}" when pool_ytd_as_of is set: static text under the title of About These Figures, the Overview and the
+        Summary and in every printed page header, in place of the build id and the repeated page title."""
+        def words(iso):
+            try:
+                d = _dt.date.fromisoformat(str(iso))
+            except ValueError:
+                return str(iso)
+            return f"{d:%B} {d.day}, {d.year}"
+        t = DD.lab("prepared_line", date=words(self.run.meta.get("prepared") or _dt.date.today().isoformat()))
+        a = self.cfg.get("pool_ytd_as_of")
+        if a:
+            t = DD.lab("ytd_line", prepared=t, date=words(a))
+        return t
+
+    def page_header(self, sheet):
+        """[v0.6.9, JL-7] The printed page header: the date line (an ampersand doubled, as the header codes need)."""
+        self.ws[sheet].set_header("&C" + self.date_line().replace("&", "&&"))
+
     def sw_head(self):
-        """[v0.6.7, N20, N21, item 1] The title, the executive summary with the build and data line, the label line
-        and the legend for "--"."""
-        bid = self.run.meta.get("build_id", "")
+        """[v0.6.7, N20, N21, item 1] The title, [v0.6.9, JL-4] the date line, the executive summary with the data line
+        (no build id, JL-3), the label line and the legend for "--"."""
         self.s_txt(0, 0, DD.lab("summary_title"), "title")
+        self.s_txt(1, 0, self.date_line(), "t")
         mode_txt = (" Mode: Reproduce (yields and tuition from the Reproduce sheet while the Inputs mode is Reproduce)."
                     if self.repro else "")
-        self.s_note(DD.lab("summary_exec", build=bid, data=f"{self.data_line()}.{mode_txt}"), r=1, fmt="tw")
-        self.sr = 2
+        self.s_note(DD.lab("summary_exec", data=f"{self.data_line()}.{mode_txt}"), r=2, fmt="tw")
+        self.sr = 3
         self.s_labline(self.labline_text())
         self.s_txt(self.sr, 0, labels.DASH_LEGEND, "foot")
         self.sr += 1
@@ -2639,7 +2696,7 @@ class Book:
 
     def sec_D(self, S):
         cfg = self.cfg
-        self.s_sec(self.sec_title("D"), line=self.labline_text(segment=True))
+        self.s_sec(self.sec_title("D"), line=self.labline_text(segment=self.has_segment_figures("D")))
         self.s_scen_head(S)
         members = {sg["name"]: sg["members_label"] for sg in cfg["segments"]}
 
@@ -2698,7 +2755,7 @@ class Book:
         self.flush("D")
 
     def sec_E(self, S):
-        self.s_sec(self.sec_title("E"), line=self.labline_text(chances=False))
+        self.s_sec(self.sec_title("E"), line=self.labline_text(chances=False, segment=self.has_segment_figures("E")))
         self.s_scen_head(S)
         nob, cmp_ = self.no_incentive_guard, self.comparison_guard
         self.q_cref(DD.rid("incentive_cost_e"), "incentive_cost", "usd", guard=nob)
@@ -2826,7 +2883,7 @@ class Book:
         self.sw_net_lines(S)
         yc = cols["yield_strip"]
         rg = {yc.index("p_class_below_range"), yc.index("p_class_in_band")}
-        self.f_display(S, "yield_strip", "OUT-087", self.labline_text(assumption=True),
+        self.f_display(S, "yield_strip", "OUT-087", self.labline_text(),
                        guard=lambda s, gi, c: self.range_guard(s) if c in rg else None,
                        foot="The table ignores the yield floor and cap; Checks counts the groups where a bound would "
                             "bind at the largest change.")
@@ -3101,7 +3158,7 @@ class Book:
     def sw_yield_be(self, S):
         """The yield break-evens (printed in section F); a blank (no revenue goal) prints labels.DASH."""
         self.s_sec(self.f_print(DD.rid("yield_breakeven_title")),
-                   line=self.labline_text(chances=False, assumption=True))
+                   line=self.labline_text(chances=False))
         self.s_txt(self.sr, 0, "Scenario", "h")
         self.s_txt(self.sr, 1, self.head("OUT-097"), "h")
         self.s_txt(self.sr, 2, self.head("OUT-098"), "h")
@@ -3408,7 +3465,7 @@ class Book:
 
     def sw_narratives(self, S):
         cfg = self.cfg
-        self.s_sec(DD.lab("narratives_title"), line=self.labline_text())
+        self.s_sec(DD.lab("narratives_title"), line=self.labline_text(segment=self.has_segment_figures("narratives")))
         # [v0.6.6, PD-1; Nov 20 cosmetics] the text spans the scenario columns only (at least four), so the page prints
         # at a readable scale; each row is as tall as its text needs at that width
         width = 1 + max(len(S), 4)
@@ -3452,7 +3509,7 @@ class Book:
                 if not self.dry:
                     ws = self.ws["Summary"]
                     if kind == "changes":
-                        f = NAR.formula(NAR.changes_parts(p is not None), r, ctx_x)
+                        f = NAR.formula(NAR.changes_parts(p is not None, NAR.root_text(s)), r, ctx_x)
                         v = NAR.changes(self.run, self.vals, sc)
                     else:
                         f = NAR.formula(NAR.outcome_parts(nt, self.hold, self._held("enrolled_below_floor")), r,
@@ -3470,7 +3527,7 @@ class Book:
 
     def sec_H(self, S):
         self.Sn = S
-        self.s_sec(self.sec_title("H"), line=self.labline_text())
+        self.s_sec(self.sec_title("H"), line=self.labline_text(segment=self.has_segment_figures("H")))
         self.s_scen_head(S)
         self.q_cref("OUT-051", "evidence_extrapolated_share", "pct1")
         own, self.queue = self.queue, []
@@ -3503,7 +3560,7 @@ class Book:
     def sw_definitions(self):
         """CP-3: every printed label with its plain definition (client_definition, its template filled as the label's),
         by section; [v0.6.7] a label prints once, with its bold markup."""
-        self.s_sec(DD.lab("definitions_title"), line=self.labline_text(assumption=False))
+        self.s_sec(DD.lab("definitions_title"), line=self.labline_text(chances=False, assumption=False))
         self.s_foot(DD.definition(DD.rid("definitions_title")))
         last = 1 + max(len(self.S), 6)
         seen = set()
@@ -3534,7 +3591,7 @@ class Book:
         """Notes on method (CP-3): the section 4 labels in plain words and how ranges, ties and holds are read; no
         review IDs or config keys (Phase 4.2, section 7)."""
         N = labels.LEGEND_NAMES
-        self.s_sec(DD.lab("notes_title"), line=self.labline_text(assumption=False))
+        self.s_sec(DD.lab("notes_title"), line=self.labline_text(chances=False, assumption=False))
         self.s_txt(self.sr, 0, N["SHOCK_LABEL"], "hl")
         # [v0.6.2, P2-04] the template filled in from Inputs (live)
         last = 1 + max(len(self.S), 6)
@@ -3549,6 +3606,7 @@ class Book:
                                                        "BAND_NOT_SCORE_LABEL", "CONTINUING_LABEL",
                                                        "POOL_BREAKEVEN_LABEL")]
         items += [(DD.lab("admit_rate_note_head"), labels.ADMIT_RATE_NOTE)]             # [v0.6.6, BR-6]
+        items += [("Response cases", "notes_cases")]               # [v0.6.9, JL-2] the case slopes, live from Inputs
         items += [("Mean", DD.lab("convention_mean")),                     # [v0.6.5, P5-1]
                   ("Projected", DD.lab("convention_projected")),
                   ("Range kind", f"{labels.RANGE_OUTCOME} ({labels.RANGE_OUTCOME_NOTE})"),
@@ -3572,6 +3630,19 @@ class Book:
         # R4-02: the explanation is merged across the scenario columns and wrapped, so it is not cut
         for a, b in items:
             self.s_txt(self.sr, 0, a, "hl")
+            if b == "notes_cases":
+                sl = self.cfg["risk"]["sensitivity_slopes"]
+                g = lambda x: f"{labels.xl(x, 2):.2f}"  # noqa: E731
+                ref_ = {k: f'TEXT(in_slope_{k},"0.00")' for k in ("low", "middle", "high")}
+                tmpl = DD.lab("notes_cases", low="{low}", middle="{middle}", high="{high}")
+                b = DD.lab("notes_cases", **{k: g(sl[k]) for k in ("low", "middle", "high")})
+                if not self.dry:
+                    self.ws["Summary"].merge_range(self.sr, 1, self.sr, last, "", self.f["mergew"])
+                self.s_fx(self.sr, 1, NAR.template_formula(tmpl, ref_), b, "mergew")
+                if not self.dry:
+                    self.s_height(self.sr, 12 * max(1, math.ceil(len(b) * 1.1 / (10 * 1.1 + SCEN_CHARS * (last - 1)))))
+                self.sr += 1
+                continue
             if not self.dry:
                 self.ws["Summary"].merge_range(self.sr, 1, self.sr, last, b, self.f["mergew"])
                 self.s_height(self.sr, 12 * max(1, math.ceil(len(b) * 1.1 / (10 * 1.1 + SCEN_CHARS * (last - 1)))))
@@ -3799,10 +3870,13 @@ class Book:
         self.ov_chars = 40 + 46 + 14 * nS
         self.about_paras = []
         self.txt(sh, 0, 0, DD.lab("about_title"), "title")
-        lab_txt = self.labline_text(segment=True, fixed_plan=False)
-        v = self.write_note(sh, 1, 0, 1, last, lab_txt, "labline")
-        ws.set_row(1, 11 * max(1, math.ceil(len(v) * 1.08 / (self.ov_chars * 1.2))) + 2)
-        r = 3
+        self.txt(sh, 1, 0, self.date_line(), "t")                     # [v0.6.9, JL-4]
+        # [v0.6.9, JL-2] About prints no figure: the response part and the What-If part; the fixed-plan note and the
+        # variation print in full under What shapes these figures
+        lab_txt = self.labline_text(chances=False)
+        v = self.write_note(sh, 2, 0, 2, last, lab_txt, "labline")
+        ws.set_row(2, 11 * max(1, math.ceil(len(v) * 1.08 / (self.ov_chars * 1.2))) + 2)
+        r = 4
         # (a) key terms: the case ratios in words, from the slopes on Inputs (live); the "--" legend is on the Overview,
         # beside the table (PP-10)
         sl = self.cfg["risk"]["sensitivity_slopes"]
@@ -3826,10 +3900,13 @@ class Book:
         self.txt(sh, r, 0, DD.lab("scenarios_title"), "blk")
         r += 1
         for sc in self.S:
-            desc = getattr(sc, "description", None) or labels.DASH
+            # [v0.6.9, JL-6] the scenario with no parent, without a description in the scenario file, reads the
+            # dictionary's product text
+            root = NAR.root_text(sc.name) if self.run.parents[sc.name] is None else None
+            desc = getattr(sc, "description", None) or root or labels.DASH
             self.ov_para(r, f"- {sc.name}: {desc}", last=last)
             r += 1
-        if any(not getattr(sc, "description", None) for sc in self.S):
+        if any(not getattr(sc, "description", None) and self.run.parents[sc.name] is not None for sc in self.S):
             self.txt(sh, r, 0, labels.DASH_LEGEND, "foot")         # a scenario without a description prints "--"
             r += 1
         r += 1
@@ -3855,8 +3932,12 @@ class Book:
                                     hi=g(cl["range"][1]), cap=g(cl["cap"]))), last=last)
             r += 1
         sv = self.shock["s"]
-        self.ov_para(r, (NAR.template_formula(DD.lab("shapes_inputs", s="{s}"), {"s": 'TEXT(in_s,"0.000")'}),
-                         DD.lab("shapes_inputs", s=f"{labels.xl(sv, 3):.3f}")), last=last)
+        # [v0.6.9, JL-2] the year-to-year variation in one plain sentence with the combined figure (live); its parts
+        # and sources stay in Notes on method
+        self.ov_para(r, (NAR.template_formula(DD.lab("shapes_variation", s="{s}"), {"s": 'TEXT(in_s,"0.000")'}),
+                         DD.lab("shapes_variation", s=f"{labels.xl(sv, 3):.3f}")), last=last)
+        r += 1
+        self.ov_para(r, DD.lab("shapes_inputs"), last=last)
         r += 1
         # [v0.6.8, PP-13] a class target outside the supported range, named; nothing prints otherwise
         f, v = self.target_outside_fv()
@@ -3864,10 +3945,11 @@ class Book:
         self.about_target_row = r
         r += 1
         self.about_last_row = r - 1
-        self.about_print = {"label_row": 1}
-        ws.repeat_rows(1)
+        self.about_print = {"label_row": 2}
+        ws.repeat_rows(2)
         ws.print_area(0, 0, r - 1, last)
         ws.fit_to_pages(1, 0)
+        self.page_header(sh)
 
     def w_overview(self):
         """[v0.6.7, item 2; v0.6.8, N47] The Overview: its title, the label line, the legend for "--", then the headline
@@ -3885,12 +3967,13 @@ class Book:
         self.ov_chars = 40 + 46 + 14 * nS
         self.ov_tables = []
         self.txt(sh, 0, 0, DD.lab("overview_title"), "title")
-        lab_txt = self.labline_text(segment=True)
-        lr = 1
+        self.txt(sh, 1, 0, self.date_line(), "t")                     # [v0.6.9, JL-4]
+        lab_txt = self.labline_text(segment=bool(self.cfg["segments"]))
+        lr = 2
         v = self.write_note(sh, lr, 0, lr, last, lab_txt, "labline")
         ws.set_row(lr, 11 * max(1, math.ceil(len(v) * 1.08 / (self.ov_chars * 1.2))) + 2)
-        ws.merge_range(2, 0, 2, last, labels.DASH_LEGEND, self.f["foot"])
-        hr = 3
+        ws.merge_range(lr + 1, 0, lr + 1, last, labels.DASH_LEGEND, self.f["foot"])
+        hr = lr + 2
         self.txt(sh, hr, 0, "Figure", "h")
         self.txt(sh, hr, 1, DD.lab("overview_meaning_head"), "h")
         for j, s in enumerate(S):
@@ -3957,6 +4040,7 @@ class Book:
         ws.print_area(0, 0, r - 1, last)
         ws.fit_to_pages(1, 0)
         ws.freeze_panes(hr + 1, 1)             # [v0.6.8, N47] at the table's header row and after column A
+        self.page_header(sh)
 
     def _chart_note(self, *parts):
         """A chart's note: the section 4 labels that apply and how to read the chart, as sentences."""
@@ -3994,19 +4078,32 @@ class Book:
             ws.set_column(c, c, 9)
         self.txt(sh, 0, 0, DD.lab("charts_title"), "title")
         seg_goal = bool(cfg["segments"]) and any(s.segment_goal is not None for s in self.S)
-        # ---- chart data (below the print area) ------------------------------------------------------------------
-        # page 1: class and revenue side by side, the chances full width; page 2: applications (and its companion),
-        # yield and tuition; page 3: class size and merit. A normal chart is 13 rows tall, the chances chart 16;
-        # each note takes the three rows under its chart. [v0.6.7, item 1] Each page starts with its label line (page
-        # 1 under the title), so pages 2 and 3 start one row earlier than their charts
-        N_H, W_H = 17, 25                    # [v0.6.8, PP-18] the chances chart is 21 rows tall (thicker bars)
-        P1, P2, P3 = 3, 4 + N_H + W_H, 5 + N_H + W_H + 2 * N_H
-        r_end = P3 + N_H
-        self.chart_label_rows = []
-        for lr, kw in ((1, {"segment": seg_goal}), (P2 - 1, {"assumption": True}), (P3 - 1, {"chances": False})):
-            v = self.write_note(sh, lr, 0, lr, 14, self.labline_text(**kw), "labline")
-            ws.set_row(lr, 11 * max(1, math.ceil(len(v) * 1.08 / 185)) + 3)
-            self.chart_label_rows.append(lr)
+        # ---- page layout [v0.6.9, JL-1 (c)] ---------------------------------------------------------------------
+        # At most two charts a page, each the full page width; one a page where a chart carries five scenario lines and
+        # reference lines (the application and yield what-ifs) and for the chances chart. Each page starts with its
+        # statement (page 1 under the title); a chart's note takes the three rows under it. Rows are 15 points.
+        has_cs = "class_table" in self.strip_pos
+        pages = [((0, 1), {}), ((2,), {"segment": seg_goal}), ((3,), {"chances": False}), ((4, 6), {}),
+                 ((7,), {"chances": False}), (((5, 8) if has_cs else (8,)), {"chances": False})]
+        W_FULL = 940
+        rows_of = {1: CHART_ROWS_ONE, 2: CHART_ROWS_TWO}
+        pos, self.chart_label_rows, breaks, page_of = {}, [], [], {}
+        r = 1
+        for pi, (keys, kw) in enumerate(pages):
+            if pi:
+                breaks.append(r)
+            v = self.write_note(sh, r, 0, r, 14, self.labline_text(**kw), "labline")
+            ws.set_row(r, 11 * max(1, math.ceil(len(v) * 1.08 / 185)) + 3)
+            self.chart_label_rows.append(r)
+            r += 1
+            for i, k in enumerate(keys):
+                n = rows_of[len(keys)]
+                pos[k] = (r, 0, W_FULL, n * 20)
+                page_of[k] = pi
+                r += n + 3 + (1 if i < len(keys) - 1 else 0)
+            r += 1
+        r_end = r
+        self.chart_axes = self.fit_chart_axes(S)            # [v0.6.9, JL-1 (a), (b), (d)] fitted at build
         r_data = r_end + 2
         self.txt(sh, r_data, 0, DD.lab("chart_data"), "hl")
         r = r_data + 1
@@ -4047,6 +4144,15 @@ class Book:
             data_row(f"{DD.label(lok)}: distance below the expected value",
                      [(f"{ref('Summary', rm, 2 + j)}-{ref('Summary', rl, 2 + j)}", ex(rm, j) - ex(rl, j))
                       for j in range(nS)], "num", f"{key}_minus")
+        # [v0.6.9, JL-1 (b)] the dot-and-whisker charts: one series per scenario, so each dot takes the scenario's
+        # color in Excel and LibreOffice alike (LibreOffice ignores a line chart's per-point marker colors); row j holds
+        # scenario j's expected value in its own column and #N/A in the others, which the chart skips
+        for key, mk in (("class", "OUT-008"), ("ntr", "OUT-038")):
+            rm = srow(mk)
+            for j in range(nS):
+                data_row(f"{DD.label(mk)}: {S[j]} (its own column only)",
+                         [(ref("Summary", rm, 2 + i) if i == j else "NA()", ex(rm, i) if i == j else "#N/A")
+                          for i in range(nS)], "num", f"{key}_dot_{j}")
         rg = srow("OUT-042")
         data_row(DD.label("OUT-042"), [num_or_na(ref("Summary", rg, 2 + j), ex(rg, j)) for j in range(nS)], "num",
                  "goal")
@@ -4080,8 +4186,6 @@ class Book:
         self.fx(sh, r, 6, "in_class_cap", cap, "num")
         r += 1
         p0, p1, ng = self.strip_pos["pool_strip"]
-        pc = rng("Summary", p0, 3, p1, 3)
-        vals_pc = [self.expected[("Summary", rr, 3)] for rr in range(p0, p1 + 1)]
         nearest = self.vals["strips"][S[0]]["pool_strip"]["nearest_m"]
         nv = nearest if isinstance(nearest, (int, float)) else "#N/A"
         nc = ref("Summary", self.pool_nearest_row, 4)
@@ -4090,8 +4194,9 @@ class Book:
         self.chart_marker_cells = [(sh, r, 1), (sh, r, 2)]
         self.fx(sh, r, 1, f"IF(ISNUMBER({nc}),{nc},NA())", nv, "num")
         self.fx(sh, r, 2, f"IF(ISNUMBER({nc}),{nc},NA())", nv, "num")
-        self.fx(sh, r, 3, f"MIN({pc})*0.97", min(vals_pc) * 0.97, "num")
-        self.fx(sh, r, 4, f"MAX({pc})*1.03", max(vals_pc) * 1.03, "num")
+        pa = self.chart_axes[3]                             # [v0.6.9, JL-1] the line spans the fitted axis
+        self.fx(sh, r, 3, f"{pa['min']:g}", pa["min"], "num")
+        self.fx(sh, r, 4, f"{pa['max']:g}", pa["max"], "num")
         r += 1
         # class-size chart: the scenario chosen on Inputs (in_chart_scenario)
         r_cs = None
@@ -4117,21 +4222,18 @@ class Book:
         self.chart_data_end = r - 1
         # ---- charts -------------------------------------------------------------------------------------------------
         wb = CH.Recorder()                      # recorded, then drawn here and (from the sidecar) in the PDF render
-        # chart number (spec order, chart 4 then its companion) -> (row, column, width, height in pixels)
-        W1, W2 = 462, 940
-        pos = {0: (P1, 0, W1, 260), 1: (P1, 7, W1, 260), 2: (P1 + N_H, 0, W2, 420),
-               3: (P2, 0, W1, 260), 4: (P2, 7, W1, 260), 6: (P2 + N_H, 7, W1, 260), 7: (P2 + N_H, 0, W1, 260),
-               5: (P3, 0, W1, 260), 8: (P3, 7, W1, 260)}
         self.chart_meta = []
         clamp = '[<0.05]"under 5%";[>0.95]"over 95%";0%' if illus else "0%"
         tfont = {"name": "Arial", "size": 11, "bold": True}
         afont = {"name": "Arial", "size": 8}
+        grid = {"visible": True, "line": {"color": "#D9D9D9"}}
 
         note_h = {}
 
-        def place(k, chart, title_rid, note, refs, legend=True, x=None, y=None):
+        def place(k, chart, title_rid, note, refs, legend=True, x=None, y=None, fitted=True):
             """[v0.6.7, item 5] Every chart has both axis titles (x, y: dictionary names) and a one-to-two-sentence
-            note from the dictionary."""
+            note from the dictionary. [v0.6.9, JL-1] A chart whose value axis does not start at zero says so in its
+            note; the legend sits beside the plot (right), and the plot area takes a fixed share of the chart."""
             row, col, w, h = pos[k]
             chart.set_title({"name": DD.label(title_rid), "name_font": tfont})
             for axis, nm in (("set_x_axis", x), ("set_y_axis", y)):
@@ -4144,75 +4246,88 @@ class Book:
                 d.update({"name": t_[0].upper() + t_[1:], "name_font": afont})
             chart.set_size({"width": w, "height": h})
             chart.set_chartarea({"border": {"none": True}})
-            chart.set_legend({"position": "bottom", "font": afont} if legend else {"none": True})
+            chart.set_legend({"position": "right", "font": afont} if legend else {"none": True})
+            # [v0.6.9, JL-1 (c)] the inner plot area as a share of the chart: room for the title above, the value
+            # labels and axis title at the left, the category labels and axis title below, the legend at the right
+            lay = dict(PLOT_LAYOUT_LEGEND if legend else PLOT_LAYOUT)
+            if h >= CHART_ROWS_ONE * 20:
+                lay.update(PLOT_TALL)                # a chart alone on its page: less room needed for title and axis
+            chart.set_plotarea({"layout": lay})
             wb.insert(row, col, chart, {"x_offset": 6, "y_offset": 2, "object_position": 1})
             nr = (h + 19) // 20
-            note = self.write_note(sh, row + nr, col, row + nr + 2, col + (13 if w > 600 else 6), note)   # R51-01
-            # [v0.6.5] the note's three rows grow to hold it (about 90 characters a line under a half-width chart, 185
-            # under a full-width one, 11 points a line); side-by-side charts share the rows, so the taller note sets them
-            need = 11 * math.ceil(len(note) / (185 if w > 600 else 90)) + 4
+            if fitted and k in self.chart_axes and self.chart_axes[k]["min"] != 0:
+                note = note + " " + DD.lab("chart_axis_note")
+            note = self.write_note(sh, row + nr, col, row + nr + 2, col + 13, note)   # R51-01
+            need = 11 * math.ceil(len(note) / 185) + 4
             for rr in range(row + nr, row + nr + 3):
                 note_h[rr] = max(note_h.get(rr, 15), need / 3)
             self.chart_meta.append({"title": DD.label(title_rid), "note": note, "refs": refs, "pos": (row, col),
-                                    "page": 0 if row < P2 else 1 if row < P3 else 2})
+                                    "page": page_of[k], "key": k, "height_px": h,
+                                    "axis": self.chart_axes.get(k)})
+
+        def fitted_axis(k, num_format):
+            """[v0.6.9, JL-1 (a), (b)] The value axis fitted at build (fit_chart_axes): bounds and a readable step."""
+            a = self.chart_axes[k]
+            return {"min": a["min"], "max": a["max"], "major_unit": a["step"], "num_format": num_format,
+                    "num_font": afont, "major_gridlines": grid}
 
         Q = lambda r0_, c0_, r1_, c1_, s_=sh: rng(s_, r0_, c0_, r1_, c1_)  # noqa: E731
         short = lambda t: t.split(" (")[0]  # noqa: E731   a reference line's name without its unit
         sumrow = lambda k, inst=0: rng("Summary", srow(k, inst), 2, srow(k, inst), 1 + nS)  # noqa: E731
         cats = names_rng
-        # 1. How large will the class be?
-        ch = wb.add_chart({"type": "column"})
-        cp, cm = self.chart_data["class_plus"], self.chart_data["class_minus"]
-        ch.add_series({"name": DD.label("OUT-008"), "categories": cats, "values": sumrow("OUT-008"),
-                       "points": [{"fill": {"color": self.scen_color(j)}} for j in range(nS)],
-                       "y_error_bars": {"type": "custom", "plus_values": Q(*cp), "minus_values": Q(*cm),
-                                        "end_style": 1, "line": {"color": self.REF_LINE, "width": 1}},
-                       "gap": 80})
-        ln = wb.add_chart({"type": "line"})
         lab_last = {"series_name": True, "position": "above", "font": afont,
                     "custom": [{"delete": True}] * (nS - 1) + [None]}
-        # [v0.6.5, P5-2] the target's label sits right of the last scenario's dash, clear of the bars
+        # [v0.6.5, P5-2] the target's label sits right of the last scenario's dash
         lab_target = {"series_name": True, "position": "right", "font": afont,
                       "custom": [{"delete": True}] * (nS - 1) + [None]}
-        # the cap as a line across the scenarios, labelled above its last point; each scenario's target as a short
-        # dash on its bar, labelled below the first
-        ln.add_series({"name": short(DD.label("IN-099")), "categories": cats, "values": sumrow("IN-099"),
+
+        def dot_whisker(key, plus, minus):
+            """[v0.6.9, JL-1 (b)] The expected value as a dot in the scenario's color, its likely range as a whisker; no
+            connecting line (a line chart drawn with markers only), one series per scenario."""
+            c = wb.add_chart({"type": "line"})
+            dots = []
+            for j in range(nS):
+                v = Q(*self.chart_data[f"{key}_dot_{j}"])
+                dots.append(v)
+                c.add_series({"name": S[j], "categories": cats, "values": v, "line": {"none": True},
+                              "marker": {"type": "circle", "size": 9, "fill": {"color": self.scen_color(j)},
+                                         "border": {"color": self.REF_LINE}},
+                              "y_error_bars": {"type": "custom", "plus_values": plus, "minus_values": minus,
+                                               "end_style": 1, "line": {"color": self.REF_LINE, "width": 1.25}}})
+            c.show_na_as_empty_cell()
+            return c, dots
+        # 1. How large will the class be?
+        cp, cm = self.chart_data["class_plus"], self.chart_data["class_minus"]
+        ch, dots = dot_whisker("class", Q(*cp), Q(*cm))
+        # the cap as a dashed line across the scenarios, labelled above its last point; each scenario's target as a
+        # short dash, labelled right of the last
+        ch.add_series({"name": short(DD.label("IN-099")), "categories": cats, "values": sumrow("IN-099"),
                        "line": {"color": self.REF_LINE, "dash_type": "dash", "width": 1.5}, "marker": {"type": "none"},
                        "data_labels": lab_last})
-        ln.add_series({"name": short(DD.label("IN-098")), "categories": cats, "values": sumrow("IN-098"),
+        ch.add_series({"name": short(DD.label("IN-098")), "categories": cats, "values": sumrow("IN-098"),
                        "line": {"none": True},
                        "marker": {"type": "dash", "size": 14, "fill": {"color": self.REF_LINE},
                                   "border": {"color": self.REF_LINE}}, "data_labels": lab_target})
-        ch.combine(ln)
-        ch.set_y_axis({"min": 0, "num_format": "#,##0", "num_font": afont, "major_gridlines": {"visible": True,
-                       "line": {"color": "#D9D9D9"}}})
+        ch.set_y_axis(fitted_axis(0, "#,##0"))
         ch.set_x_axis({"num_font": dict(afont, rotation=0)})          # [v0.6.7] names wrap, not tilt
         place(0, ch, DD.rid("chart_class"), DD.lab("chart_class_note"),
-              {"values": sumrow("OUT-008"), "plus": Q(*cp), "minus": Q(*cm), "cap": sumrow("IN-099"),
+              {"values": sumrow("OUT-008"), "dots": dots, "plus": Q(*cp), "minus": Q(*cm), "cap": sumrow("IN-099"),
                "target": sumrow("IN-098"), "categories": cats}, legend=False, x="axis_scenario", y="axis_students")
         # 2. How much first-year net tuition revenue?
-        ch = wb.add_chart({"type": "column"})
         npl, nmi = self.chart_data["ntr_plus"], self.chart_data["ntr_minus"]
-        ch.add_series({"name": DD.label("OUT-038"), "categories": cats, "values": sumrow("OUT-038"),
-                       "points": [{"fill": {"color": self.scen_color(j)}} for j in range(nS)],
-                       "y_error_bars": {"type": "custom", "plus_values": Q(*npl), "minus_values": Q(*nmi),
-                                        "end_style": 1, "line": {"color": self.REF_LINE, "width": 1}},
-                       "gap": 80})
-        refs2 = {"values": sumrow("OUT-038"), "plus": Q(*npl), "minus": Q(*nmi), "categories": cats}
+        ch, dots = dot_whisker("ntr", Q(*npl), Q(*nmi))
+        refs2 = {"values": sumrow("OUT-038"), "dots": dots, "plus": Q(*npl), "minus": Q(*nmi), "categories": cats}
         if cfg.get("ntr_target") is not None:
-            ln = wb.add_chart({"type": "line"})
-            ln.add_series({"name": short(DD.label("OUT-042")), "categories": cats,
+            ch.add_series({"name": short(DD.label("OUT-042")), "categories": cats,
                            "values": Q(*self.chart_data["goal"]),
                            "line": {"color": self.REF_LINE, "dash_type": "dash", "width": 1.5},
                            "marker": {"type": "none"}, "data_labels": lab_last})
-            ch.combine(ln)
             refs2["goal"] = Q(*self.chart_data["goal"])
-        ch.set_y_axis({"min": 0, "num_format": '"$"#,##0.0,,"M"', "num_font": afont,
-                       "major_gridlines": {"visible": True, "line": {"color": "#D9D9D9"}}})
-        ch.set_x_axis({"num_font": afont})
+        ch.set_y_axis(fitted_axis(1, '"$"#,##0.0,,"M"'))
+        ch.set_x_axis({"num_font": dict(afont, rotation=0)})
         place(1, ch, DD.rid("chart_ntr"), DD.lab("chart_ntr_note"), refs2, legend=False, x="axis_scenario",
               y="axis_ntr")
-        # 3. How likely is each outcome?
+        # 3. How likely is each outcome? (bars: 0 to 100%)
         ch = wb.add_chart({"type": "bar"})
         a0, _, a1_, _ = self.chart_data["chances"]
         refs3 = {"categories": Q(a0, 0, a1_, 0), "series": []}
@@ -4221,20 +4336,20 @@ class Book:
             ch.add_series({"name": S[j], "categories": Q(a0, 0, a1_, 0), "values": v,
                            "fill": {"color": self.scen_color(j)}, "border": {"none": True},
                            "data_labels": {"value": True, "num_format": clamp,
-                                           "font": {"name": "Arial", "size": 6.5}, "position": "outside_end"},
+                                           "font": {"name": "Arial", "size": 7}, "position": "outside_end"},
                            "gap": 15})          # [v0.6.5, P5-2; v0.6.8, PP-18] thick enough that labels do not overlap
             refs3["series"].append(v)
-        # XlsxWriter's bar chart: x_axis is the horizontal value axis, y_axis the vertical category axis (outcomes
-        # top to bottom in list order, the value axis kept at the foot)
-        ch.set_x_axis({"min": 0, "max": 1, "num_format": "0%", "num_font": afont,
-                       "major_gridlines": {"visible": True, "line": {"color": "#D9D9D9"}}})
+        # XlsxWriter's bar chart: x_axis is the horizontal value axis, y_axis the vertical category axis
+        ch.set_x_axis({"min": 0, "max": 1, "major_unit": 0.1, "num_format": "0%", "num_font": afont,
+                       "major_gridlines": grid})
         ch.set_y_axis({"num_font": afont})
         # [v0.6.7, N45] a chance that does not apply (#N/A in the chart data) is left out, not drawn as #N/A
         ch.show_na_as_empty_cell()
         n3 = DD.lab("chart_chances_note")
         if self.hold:
             n3 += " Median and percentile score targets are not drawn: " + labels.HOLD_POSITION + "."  # PP-20
-        place(2, ch, DD.rid("chart_chances"), n3, refs3, x="axis_chance", y="axis_outcome")
+        place(2, ch, DD.rid("chart_chances"), n3, refs3, x="axis_chance", y="axis_outcome", fitted=False)
+
         # strip charts: one series per scenario over its own rows of the strip table
         def strip_series(which, col_name):
             r0_, _, ng_ = self.strip_pos[which]
@@ -4245,14 +4360,14 @@ class Book:
                 out.append((rng("Summary", ra, 1, rb, 1), rng("Summary", ra, ci_, rb, ci_)))
             return out
 
-        def scatter(which, col_name, title_rid, note, k, y_fmt, x_fmt, cap_x=None, y01=False, marker=False,
-                    xgrid=(0, 1), y_min=None, x=None, y=None, cap_left=False):
+        def scatter(which, col_name, title_rid, note, k, y_fmt, x_fmt, cap_x=None, marker=False, xgrid=(0, 1),
+                    x=None, y=None, cap_left=False):
             c = wb.add_chart({"type": "scatter", "subtype": "straight_with_markers"})
             refs = {"series": []}
             for j, (xr, yr) in enumerate(strip_series(which, col_name)):
                 c.add_series({"name": S[j], "categories": xr, "values": yr,
                               "line": {"color": self.scen_color(j), "width": 2},
-                              "marker": {"type": "circle", "size": 4, "fill": {"color": self.scen_color(j)},
+                              "marker": {"type": "circle", "size": 5, "fill": {"color": self.scen_color(j)},
                                          "border": {"color": self.scen_color(j)}}})
                 refs["series"].append((xr, yr))
             if cap_x is not None:
@@ -4261,8 +4376,7 @@ class Book:
                 c.add_series({"name": short(DD.label("IN-099")), "categories": xr, "values": yr,
                               "line": {"color": self.REF_LINE, "dash_type": "dash", "width": 1.5},
                               "marker": {"type": "none"},
-                              # [v0.6.7, R51-09; v0.6.8, PP-18] in the yield and application charts the label sits
-                              # below the line at its right end, where the scenarios' lines run above the cap
+                              # [v0.6.7, R51-09; v0.6.8, PP-18] the label below the line at its right end
                               "data_labels": {"series_name": True, "position": "below" if cap_left else "above",
                                               "font": afont, "custom": [{"delete": True}, None]}})
                 refs["cap"] = (xr, yr)
@@ -4274,37 +4388,25 @@ class Book:
                               "data_labels": {"series_name": True, "position": "right", "font": afont,
                                               "custom": [{"delete": True}, None]}})
                 refs["marker"] = (xr, yr)
-            ya = {"num_format": y_fmt, "num_font": afont, "major_gridlines": {"visible": True,
-                                                                          "line": {"color": "#D9D9D9"}}}
-            if y01:
-                ya.update({"min": 0, "max": 1})
-            elif y_min is not None:
-                ya["min"] = y_min
-            c.set_y_axis(ya)
+            c.set_y_axis(fitted_axis(k, y_fmt))
             c.set_x_axis({"num_format": x_fmt, "num_font": afont, "crossing": "min",
                           "min": min(xgrid), "max": max(xgrid)})
             place(k, c, title_rid, note, refs, x=x, y=y)
         # 4. What if applications grow more or less? and its companion
-        def floor10(vals):
-            """A fixed lower axis bound under the build's values (a line chart need not start at zero)."""
-            v = [x for x in vals if isinstance(x, (int, float))]
-            return 10 * math.floor(0.85 * min(v + [cap]) / 10) if v else None
-        ys = [self.expected[("Summary", rr, 3)] for rr in range(p0, p1 + 1)]
         scatter("pool_strip", "class_mean", DD.rid("chart_pool"), DD.lab("chart_pool_note"), 3, "#,##0", "0.0",
-                cap_x=1, marker=True, xgrid=pg, y_min=floor10(ys), x="axis_pool", y="axis_students",
-                cap_left=True)          # [v0.6.8, PP-18] the cap label below the line at its right end, clear of the lines
+                cap_x=1, marker=True, xgrid=pg, x="axis_pool", y="axis_students",
+                cap_left=True)          # [v0.6.8, PP-18] the cap label below the line at its right end
         scatter("pool_strip", "p_class_over_cap", DD.rid("chart_pool_cap"), DD.lab("chart_pool_cap_note"), 4, "0%",
-                "0.0", y01=True, xgrid=pg, x="axis_pool", y="axis_chance_cap")
+                "0.0", xgrid=pg, x="axis_pool", y="axis_chance_cap")
         # 5. What does a smaller class cost?
         if r_cs is not None:
             c = wb.add_chart({"type": "line"})
             xr, yr = Q(r_cs + 1, 0, r_cs + nN, 0), Q(r_cs + 1, 1, r_cs + nN, 1)
             c.add_series({"name": [sh, r_cs, 1], "categories": xr, "values": yr,
                           "line": {"color": "#333333", "width": 2},
-                          "marker": {"type": "circle", "size": 5, "fill": {"color": "#333333"},
+                          "marker": {"type": "circle", "size": 6, "fill": {"color": "#333333"},
                                      "border": {"color": "#333333"}}})
-            c.set_y_axis({"num_format": '"$"#,##0.0,,"M"', "num_font": afont,
-                          "major_gridlines": {"visible": True, "line": {"color": "#D9D9D9"}}})
+            c.set_y_axis(fitted_axis(5, '"$"#,##0.00,,"M"'))
             c.set_x_axis({"num_font": afont})
             place(5, c, DD.rid("chart_class_size"), DD.lab("chart_class_size_note"),
                   {"categories": xr, "values": yr, "selector": ref(sh, r_cs, 1)}, x="axis_class_size", y="axis_ntr")
@@ -4313,10 +4415,8 @@ class Book:
                 '"$"#,##0.00,,"M"', "0.0", xgrid=cfg["risk"]["tuition_grid"], x="axis_tuition", y="axis_ntr")
         # 7. What if more or fewer admits enroll?
         scatter("yield_strip", "class_mean", DD.rid("chart_yield"), DD.lab("chart_yield_note"),
-                7, "#,##0", "0", cap_x=3, xgrid=yg, x="axis_yield", y="axis_students", cap_left=True,
-                y_min=floor10([self.expected[("Summary", rr, 2)] for rr in range(self.strip_pos["yield_strip"][0],
-                                                                                 self.strip_pos["yield_strip"][1] + 1)]))
-        # 8. Where do merit dollars go?
+                7, "#,##0", "0", cap_x=3, xgrid=yg, x="axis_yield", y="axis_students", cap_left=True)
+        # 8. Where do merit dollars go? (bars from zero; the top fitted)
         ch = wb.add_chart({"type": "column"})
         m0, m1 = self.merit_band_rows
         refs8 = {"categories": rng("Distribution", m0, 0, m1, 0), "series": []}
@@ -4325,20 +4425,104 @@ class Book:
             ch.add_series({"name": S[j], "categories": refs8["categories"], "values": v,
                            "fill": {"color": self.scen_color(j)}, "border": {"none": True}})
             refs8["series"].append(v)
-        ch.set_y_axis({"min": 0, "num_format": '"$"#,##0.0,,"M"', "num_font": afont,
-                       "major_gridlines": {"visible": True, "line": {"color": "#D9D9D9"}}})
+        ch.set_y_axis(fitted_axis(8, '"$"#,##0.0,,"M"'))
         ch.set_x_axis({"num_font": afont})
         place(8, ch, DD.rid("chart_merit"), DD.lab("chart_merit_note"), refs8, x="axis_band", y="axis_merit")
         for rr, hh in note_h.items():
             ws.set_row(rr, round(hh, 1))
         CH.draw(self.wb, ws, wb.inserts)
-        # print: landscape at 75% (lo.MIN_SCALE or above; v0.6.5: 78% before the taller chances chart), one page per
-        # group of charts
-        self.chart_print = {"rows": r_end, "cols": 15, "breaks": [P2 - 1, P3 - 1], "scale": 75, "col_width": 9}
+        # print: landscape at 75% (lo.MIN_SCALE or above), one page per group of charts
+        self.chart_print = {"rows": r_end, "cols": 15, "breaks": breaks, "scale": 75, "col_width": 9}
         self.chart_inserts = wb.inserts
         ws.print_area(0, 0, self.chart_print["rows"] - 1, self.chart_print["cols"] - 1)
+        self.page_header(sh)
         ws.set_h_pagebreaks(self.chart_print["breaks"])
         ws.set_print_scale(self.chart_print["scale"])
+
+    @staticmethod
+    def nice_axis(values, zero_base=False, lo_clip=None, hi_clip=None):
+        """[v0.6.9, JL-1 (a)] A value axis fitted to the plotted values: the span of the values with a margin of
+        AXIS_PAD of it on each side, widened to a readable step (1, 2, 2.5 or 5 times a power of ten) so the axis has
+        AXIS_STEPS_MIN to AXIS_STEPS_MAX gridline intervals. zero_base: bars, whose length is their value, start at
+        zero. lo_clip, hi_clip: bounds the axis never passes (0 and 1 for a chance). Returns {min, max, step}."""
+        v = [float(x) for x in values if isinstance(x, (int, float)) and not isinstance(x, bool) and x == x]
+        lo, hi = (min(v), max(v)) if v else (0.0, 1.0)
+        if zero_base:
+            lo = min(lo, 0.0)
+        span = hi - lo
+        if span <= 0:
+            span = abs(hi) * 0.1 or 1.0
+        lo_p = lo if zero_base else lo - AXIS_PAD * span
+        hi_p = hi + AXIS_PAD * span
+        if lo_clip is not None:
+            lo_p = max(lo_p, lo_clip)
+        if hi_clip is not None:
+            hi_p = min(hi_p, hi_clip)
+        raw = (hi_p - lo_p) / AXIS_STEPS_TARGET
+        mag = 10 ** math.floor(math.log10(raw))
+
+        def bounds(step):
+            a0 = math.floor(lo_p / step + 1e-9) * step
+            a1 = math.ceil(hi_p / step - 1e-9) * step
+            if lo_clip is not None:
+                a0 = max(a0, lo_clip)
+            if hi_clip is not None:
+                a1 = min(a1, hi_clip)
+            return a0, a1
+        # the readable step whose interval count lies in AXIS_STEPS_MIN to AXIS_STEPS_MAX, nearest AXIS_STEPS_TARGET
+        cands = [m * mag * k for k in (0.1, 1, 10) for m in (1, 2, 2.5, 5)]
+        scored = []
+        for st in cands:
+            a0, a1 = bounds(st)
+            n = round((a1 - a0) / st)
+            ok = AXIS_STEPS_MIN <= n <= AXIS_STEPS_MAX
+            scored.append((not ok, abs(n - AXIS_STEPS_TARGET), -st, st, a0, a1))
+        _, _, _, step, amin, amax = min(scored)
+        r6 = lambda x: float(f"{x:.10g}")  # noqa: E731
+        return {"min": r6(amin), "max": r6(amax), "step": r6(step)}
+
+    def fit_chart_axes(self, S):
+        """[v0.6.9, JL-1] Each chart's value axis, fixed at build from the values it plots (every scenario's, so the
+        class-size chart keeps its axis when another scenario is chosen on Inputs), and the Summary or Distribution
+        ranges that hold them, for the Checks row that flags a value outside the axis after a What-If edit (d).
+        {chart number: {min, max, step, ranges, values}}. The chances chart keeps 0 to 100%."""
+        cfg, nS = self.cfg, len(S)
+        cols = K.strip_columns(cfg)
+        out = {}
+
+        def rowvals(k, inst=0):
+            r = self.srow[(k, inst)][0]
+            return rng("Summary", r, 2, r, 1 + nS), [self.expected.get(("Summary", r, 2 + j)) for j in range(nS)]
+
+        def colvals(which, col):
+            r0_, r1_, _ = self.strip_pos[which]
+            ci = 2 + cols[which].index(col)
+            return rng("Summary", r0_, ci, r1_, ci), [self.expected.get(("Summary", r, ci)) for r in range(r0_, r1_ + 1)]
+
+        def add(k, parts, **kw):
+            vals = [v for _, vs in parts for v in vs]
+            a = self.nice_axis(vals, **kw)
+            a.update({"ranges": [rg for rg, _ in parts if rg], "values": [v for v in vals
+                                                                          if isinstance(v, (int, float))]})
+            out[k] = a
+        cap = float(cfg["class"]["cap"])
+        add(0, [rowvals("OUT-009"), rowvals("OUT-010"), rowvals("OUT-008"), rowvals("IN-099"), rowvals("IN-098")])
+        ntr = [rowvals("OUT-039"), rowvals("OUT-040"), rowvals("OUT-038")]
+        if cfg.get("ntr_target") is not None:
+            ntr.append(rowvals("OUT-042"))
+        add(1, ntr)
+        out[2] = {"min": 0.0, "max": 1.0, "step": 0.1, "ranges": [], "values": []}
+        add(3, [colvals("pool_strip", "class_mean"), ("in_class_cap", [cap])])
+        add(4, [colvals("pool_strip", "p_class_over_cap")], lo_clip=0.0, hi_clip=1.0)
+        if "class_table" in self.strip_pos:
+            add(5, [colvals("class_table", "ntr_y1")])
+        add(6, [colvals("tuition_whatif", "ntr_y1")])
+        add(7, [colvals("yield_strip", "class_mean"), ("in_class_cap", [cap])])
+        m0, m1 = self.merit_band_rows
+        add(8, [(rng("Distribution", m0, 2, m1, 1 + nS),
+                 [self.expected.get(("Distribution", r, 2 + j)) for r in range(m0, m1 + 1) for j in range(nS)])],
+            zero_base=True)
+        return out
 
     # ------------------------------------------------------------------------------------------------------------
     # Distribution (spec section 6; Phase 4)
@@ -4673,6 +4857,18 @@ class Book:
                 f'IF({RHI}>{CAPv},{xs(CFG_RANGE_CHECK_CAP)},'
                 f'IF(({tgt}<{RLO})+({tgt}>{RHI})>0,{xs(CFG_RANGE_CHECK_TARGET)},"OK"))))',
                 check_class_range(cfg, *scenario_class_range(cfg, sc), sc.class_target, sc.class_cap))
+        # [v0.6.9, JL-1 (d)] each chart's value axis is fixed at build: flag a plotted value outside it after an edit
+        for k, ax in sorted(getattr(self, "chart_axes", {}).items()):
+            if not ax["ranges"]:
+                continue
+            m = next(x for x in self.chart_meta if x["key"] == k)
+            lo_x = "MIN(" + ",".join(ax["ranges"]) + ")"
+            hi_x = "MAX(" + ",".join(ax["ranges"]) + ")"
+            v = ax["values"]
+            out = bool(v) and (min(v) < ax["min"] - 1e-9 or max(v) > ax["max"] + 1e-9)
+            row(DD.label("CK-062"), m["title"],
+                f'IF(({lo_x}<{ax["min"]!r})+({hi_x}>{ax["max"]!r})>0,{xs(labels.CHART_AXIS_OUT)},"OK")',
+                labels.CHART_AXIS_OUT if out else "OK")
         # [v0.6.7, N42] class-size table: a band-cut column left off the print turns non-zero after an edit
         if "class_table" in self.strip_pos and not self.repro:
             r0_, r1_, _ = self.strip_pos["class_table"]
@@ -4730,11 +4926,9 @@ class Book:
         for s in S:
             T = self.LH("middle", s, "T")
             c = continuing_ntr(cfg, self.run.lcs[s]["middle"].tuition) if all_jd else None
-            v = (CONTINUING_NEGATIVE.format(usd=f"{labels.xl(c):,.0f}") if c is not None and c < 0 else "OK")
-            pre, post = CONTINUING_NEGATIVE.split("{usd}")
+            v = CONTINUING_NEGATIVE if c is not None and c < 0 else "OK"
             row(DD.label("CK-053"), s,
-                f'IF(in_ntr_goal_basis="all_jd",IF({self.cont_x(T)}<0,{xs(pre)}&TEXT({self.cont_x(T)},"#,##0")&'
-                f'{xs(post)},"OK"),"OK")', v)
+                f'IF(in_ntr_goal_basis="all_jd",IF({self.cont_x(T)}<0,{xs(CONTINUING_NEGATIVE)},"OK"),"OK")', v)
         # history reconciliation [v0.6.2, Q-8f]
         for j, h in enumerate(self.vals["history_reconciliation"]):
             act = self.inp_list["merit_actual_by_cohort"][j]
@@ -4802,7 +4996,7 @@ class Book:
                 f'IF({self.inp_list["median_thresholds"][0]}={t0:g},"OK",{rb(f"{t0:g}")})', "OK")
             ps = cfg["trim"]["protect_segment"]
             row(DD.label("CK-038"), "Inputs",
-                f'IF(in_protect_segment={xs(ps)},"OK",{rb(ps)})', "OK")
+                f'IF(in_protect_segment={xs(ps)},"OK",{rb(labels.PROTECT_WORDS.get(ps, ps))})', "OK")
             ex = ", ".join(cfg["trim"]["exempt_cells"])
             row(DD.label("CK-039"), "Inputs",
                 f'IF(in_exempt_cells={xs(ex)},"OK",{rb(ex or "none")})', "OK")
@@ -4923,6 +5117,8 @@ class Book:
                 ("cached values", "sentinel: every formula cell holds -999 until recalculated (use this copy for the "
                                   "desktop Excel check)" if self.sentinel else "Python values (the build's results)"),
                 ("timestamp", _dt.datetime.now().astimezone().isoformat(timespec="seconds")),
+                ("prepared (--prepared; not in the build id)", m.get("prepared", "")),         # [v0.6.9, JL-4]
+                ("date line", self.date_line()),
                 ("response source", self.run.base.source_label + " (placeholder slopes; sw/response.py)"),
                 ("shock source", f"{self.cfg['risk']['shock_source']} (s_year {self.shock['s_year']:g}, s_base "
                                  f"{self.shock['s_base']:.4f} from {self.shock['H']} history cohorts, s "
@@ -5076,6 +5272,7 @@ def write(run, path, sentinel=False):
         CH.save(path, bk.chart_inserts, {"print": bk.chart_print, "overview_print_rows": bk.overview_last_row + 1,
                                           "overview_print": bk.overview_print,
                                           "about_sheet": ABOUT, "about_print_rows": bk.about_last_row + 1,
+                                          "about_print": bk.about_print,
                                           "about_paras": list(bk.about_paras),
                                          "overview_cols": 2 + len(bk.S),
                                          "overview_widths": [40, 46] + [14] * len(bk.S)})

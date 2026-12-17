@@ -77,6 +77,8 @@ def charts_of(path):
             fills += [e.get("val") for e in ser.findall("c:spPr/a:ln/a:solidFill/a:srgbClr", NS)]
             d["color"] = fills[0] if fills else None
             d["points"] = [e.get("val") for e in ser.findall("c:dPt/c:spPr/a:solidFill/a:srgbClr", NS)]
+            mk = ser.find("c:marker/c:spPr/a:solidFill/a:srgbClr", NS)
+            d["marker"] = mk.get("val") if mk is not None else None
             series.append(d)
         out.append((title, series))
     return out
@@ -142,14 +144,24 @@ def test_class_and_revenue_charts_read_the_summary_rows(built, which):
         start = a0 if chart == "chart_class" else b0
         ser = _by_title(b, chart)
         rm = summary_row(ws, DD.label(mean), start)
-        assert ser[0]["val"] == rng("Summary", rm, c0, rm, c1), (chart, ser[0]["val"])
-        assert ser[0]["cat"] == cats
-        assert len(ser[0]["points"]) == nS and ser[0]["points"][0].upper() == "8C8C8C"
+        fw = wb["Charts"]
         rp = charts_col_a(wb, f"{DD.label(hi)}: distance above the expected value")
         rmn = charts_col_a(wb, f"{DD.label(lo)}: distance below the expected value")
-        assert ser[0]["plus"] == rng("Charts", rp, 2, rp, 1 + nS)
-        assert ser[0]["minus"] == rng("Charts", rmn, 2, rmn, 1 + nS)
-        fw = wb["Charts"]
+        # [v0.6.9, JL-1 b] a dot per scenario: series j reads its chart-data row, which holds the scenario's Summary
+        # figure in its own column and #N/A elsewhere; the series' marker is the scenario's color; the whisker is
+        # the range, on every series
+        names = [s_.name for s_ in run.scenarios]
+        for j in range(nS):
+            rd = charts_col_a(wb, f"{DD.label(mean)}: {names[j]} (its own column only)")
+            assert ser[j]["val"] == rng("Charts", rd, 2, rd, 1 + nS), (chart, j, ser[j]["val"])
+            assert ser[j]["cat"] == cats
+            for i in range(nS):
+                col = get_column_letter(3 + i)
+                want = f"=Summary!${col}${rm}" if i == j else "=NA()"
+                assert fw.cell(rd, 2 + i).value == want, (chart, j, i, fw.cell(rd, 2 + i).value)
+            assert ser[j]["plus"] == rng("Charts", rp, 2, rp, 1 + nS)
+            assert ser[j]["minus"] == rng("Charts", rmn, 2, rmn, 1 + nS)
+        assert ser[0]["marker"].upper() == "8C8C8C" and len({x["marker"] for x in ser[:nS]}) == nS
         rh, rl = summary_row(ws, DD.label(hi), start), summary_row(ws, DD.label(lo), start)
         for j in range(nS):
             col = get_column_letter(3 + j)
@@ -157,10 +169,10 @@ def test_class_and_revenue_charts_read_the_summary_rows(built, which):
             assert fw.cell(rmn, 2 + j).value == f"=Summary!${col}${rm}-Summary!${col}${rl}"
         for k, rid_ in enumerate(refs):
             rr = summary_row(ws, DD.label(rid_), start)
-            assert ser[1 + k]["val"] == rng("Summary", rr, c0, rr, c1), (rid_, ser[1 + k]["val"])
+            assert ser[nS + k]["val"] == rng("Summary", rr, c0, rr, c1), (rid_, ser[nS + k]["val"])
         if chart == "chart_ntr" and run.cfg.get("ntr_target") is not None:
             rg = charts_col_a(wb, DD.label("OUT-042"))
-            assert ser[1]["val"] == rng("Charts", rg, 2, rg, 1 + nS)
+            assert ser[nS]["val"] == rng("Charts", rg, 2, rg, 1 + nS)
             rs = summary_row(ws, DD.label("OUT-042"), start)
             for j in range(nS):
                 col = get_column_letter(3 + j)

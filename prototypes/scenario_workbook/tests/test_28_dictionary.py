@@ -291,7 +291,8 @@ def test_client_text_equals_the_dictionary(rows, builds):
         assert "{" not in df and "**" not in df, (lab, df)
     # every printed figure label has a definition in the Definitions list
     titles = [x for x in rows if x["analyst_name"].startswith("sec_title_") or x["analyst_name"] in
-              ("narratives_title", "h_from", "h_response", "summary_exec")]
+              ("narratives_title", "h_from", "h_response", "summary_exec",
+                                                         "prepared_line", "ytd_line")]           # [v0.6.9, JL-4]
     scen = set(texts(wb["What-If"], row=4))
     undefined = sorted(t for t in printed if t not in defs and t not in scen and not _matching(t, titles))
     assert not undefined, undefined[:10]

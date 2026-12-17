@@ -118,14 +118,19 @@ def merged_raw(path, local=None):
 SMALL_CELL_SHOWN = "none"          # [v0.6.8, PP-02] the only small-cell policy the prototype builds
 
 
-def check_small_cell_policy(raw):
+def check_small_cell_policy(raw, missing_ok=True):
     """[v0.6.8, PP-02] The prototype suppresses no small cell: it shows every cell. A config whose
     client.small_cell_policy is anything but 'none' is refused until suppression is built (sw.build and sw.reproduce
     both load through here). Richmond's policy is 'none' (named, authenticated roles; DECISIONS Nov 5); synthetic data
-    have no real students."""
+    have no real students. missing_ok=False [v0.6.9, PF-12]: a missing or empty policy is refused here too (the
+    reproduce path, before it reads the fixture); the build path leaves it to validate's required-key check."""
     v, _ = _get(raw, "client.small_cell_policy")
-    if v is None:
+    if v is None and missing_ok:
         return
+    if v is None or (isinstance(v, str) and not v.strip()):
+        raise ConfigError(
+            "client.small_cell_policy is missing or empty: set it to 'none' (the prototype shows every cell; "
+            "small-cell suppression is not built).")
     if str(v).strip().lower() != SMALL_CELL_SHOWN:
         raise ConfigError(
             f"client.small_cell_policy is {v!r}: small-cell suppression is not built in the prototype, which shows "

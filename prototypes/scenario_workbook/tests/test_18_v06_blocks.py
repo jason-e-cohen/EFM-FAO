@@ -186,13 +186,15 @@ def test_narratives(main_wb):
         # [v0.6.7, item 1] the labels print once, in the section's label line, not in each narrative
         assert labels.RESPONSE_LABEL not in out and labels.ASSUMPTION_LABEL not in out
     first = min(r for r in range(1, ws.max_row + 1) if ws.cell(r, 2).value == "Changes from parent")
+    # [v0.6.9, JL-2] the section's statement line, in plain words
+    stmt = DD.lab("stmt_response")
     line = next(str(ws.cell(r, 1).value) for r in range(first - 1, 0, -1)
-                if str(ws.cell(r, 1).value or "").startswith(labels.RESPONSE_LABEL))
-    assert line.count(labels.RESPONSE_LABEL) == 1
+                if str(ws.cell(r, 1).value or "").startswith(stmt))
+    assert line.count(stmt) == 1 and labels.RESPONSE_LABEL not in line
     assume = any(getattr(s, k) not in (None, 0, 0.0) for s in run.scenarios
                  for k in ("yield_shift_pts", "yield_shift_pts_in", "yield_shift_pts_out", "yield_shift_pts_segment",
                            "segment_pool_lift_pct"))
-    assert assume and labels.ASSUMPTION_LABEL in line
+    assert assume and DD.lab("stmt_assumption") in line
 
 
 def test_full_tuition_conflict_listed(main_wb):
@@ -344,7 +346,7 @@ def test_checks_flag_rebuild_stale_and_scope_error(main_wb, lo_profile):
     rb = labels.REBUILD_NEEDED
     assert rows[(DD.label("CK-037"), "Inputs")] == rb.format(build="166")
     assert rows[(DD.label("CK-038"), "Inputs")] == rb.format(
-        build="below_threshold")
+        build=labels.PROTECT_WORDS["below_threshold"])        # [v0.6.9, PF-02] in words
     assert rows[(DD.label("CK-041"), "Out-of-state incentive")] == rb.format(
         build="priority")
     assert rows[(DD.label("CK-041"), "Baseline")] == "OK"

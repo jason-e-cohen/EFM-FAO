@@ -556,7 +556,7 @@ def _hashes(cfg, cells, loaded):
 
 
 def build_workbook(cfg, cells, scenarios, loaded, out_root, meta=None, sentinel=False, name=None,
-                   pdf=False, profile=None):
+                   pdf=False, profile=None, prepared=None):
     """Build a reproduce-mode workbook from loaded values (fixture or synthetic). Returns (path, info). The file is
     workbook_reproduce.xlsx, or workbook_reproduce_sentinel.xlsx for a sentinel copy, so the two builds of one build id
     sit side by side."""
@@ -568,6 +568,7 @@ def build_workbook(cfg, cells, scenarios, loaded, out_root, meta=None, sentinel=
     meta["git_commit"] = build.git_commit()
     meta["uncommitted_files"] = build.uncommitted_files()
     meta["cached_values"] = "sentinel" if sentinel else "python"
+    meta["prepared"] = build.prepared_date(prepared)        # [v0.6.9, JL-4] not in the build id
     run = build.make_run(cfg, cells, scenarios, meta, loaded=loaded)
     out_dir = os.path.join(out_root, cfg["client"]["id"], str(cfg["cycle"]["plan_cycle"]), meta["build_id"])
     os.makedirs(out_dir, exist_ok=True)
@@ -635,7 +636,7 @@ def synthetic_inputs(seed=101, cfg_path=None, scenarios_path=None):
     return cfg_live, cfg, cells, scen_r, loaded
 
 
-def build_synthetic(out_root, seed=101, sentinel=False, name=None):
+def build_synthetic(out_root, seed=101, sentinel=False, name=None, prepared=None):
     """Build the synthetic reproduce workbook (no fixture). Returns (path, info)."""
     cfg_live, cfg, cells, scen, loaded = synthetic_inputs(seed)
     return build_workbook(cfg, cells, scen, loaded, out_root, {"data_source": f"synthetic (seed {seed})",
@@ -643,7 +644,7 @@ def build_synthetic(out_root, seed=101, sentinel=False, name=None):
                                                                "config_path": "config/synthetic.yaml",
                                                                "scenarios_path": "config/scenarios_synthetic.yaml",
                                                                "reproduce_source": "synthetic loaded values"},
-                          sentinel=sentinel, name=name)
+                          sentinel=sentinel, name=name, prepared=prepared)
 
 
 def from_fixture(path, cfg_path=None, config_local=None):
@@ -653,7 +654,7 @@ def from_fixture(path, cfg_path=None, config_local=None):
     cfg_path = cfg_path or os.path.join(ROOT, "config", "richmond.yaml")
     cfg_raw = merged_raw(cfg_path, config_local)
     from .config import check_small_cell_policy
-    check_small_cell_policy(cfg_raw)              # [v0.6.8, PP-02] refused before the fixture is read
+    check_small_cell_policy(cfg_raw, missing_ok=False)     # [v0.6.8, PP-02; v0.6.9, PF-12] before the fixture is read
     fx = load_fixture(path, cfg_raw)
     cfg = reproduce_config(cfg_raw, fx)
     cells = from_long(fx["cells"], cfg)
@@ -926,7 +927,7 @@ def acceptance_order(names):
 
 
 def run_fixture(path, out_root, cfg_path=None, sentinel=False, pdf=False, profile=None, write=True,
-                config_local=None):
+                config_local=None, prepared=None):
     """Load, build and compare. Returns a dict: path, info, rows, report."""
     from .build import display_path
     cfg, cells, scenarios, loaded, fx = from_fixture(path, cfg_path, config_local)
@@ -941,7 +942,7 @@ def run_fixture(path, out_root, cfg_path=None, sentinel=False, pdf=False, profil
             meta["config_local_hash"] = hashlib.sha256(f.read()).hexdigest()
     if write:
         wpath, info = build_workbook(cfg, cells, scenarios, loaded, out_root, meta, sentinel=sentinel, pdf=pdf,
-                                     profile=profile)
+                                     profile=profile, prepared=prepared)
         run = info["run"]
     else:
         from . import build
@@ -991,16 +992,18 @@ def main():
     ap.add_argument("--sentinel", action="store_true")
     ap.add_argument("--synthetic", type=int, metavar="SEED",
                     help="build the synthetic reproduce workbook on world SEED instead (no fixture)")
+    ap.add_argument("--prepared", default=None, metavar="YYYY-MM-DD",
+                    help="the date printed as 'Prepared ...' on client pages (default: today); not in the build id")
     args = ap.parse_args()
     if args.synthetic is not None:
-        p, _ = build_synthetic(args.out, args.synthetic, sentinel=args.sentinel)
+        p, _ = build_synthetic(args.out, args.synthetic, sentinel=args.sentinel, prepared=args.prepared)
         print(p)
         return
     path = os.environ.get(ENV)
     if not path:
         raise SystemExit(f"set {ENV} to the fixture's path")
     res = run_fixture(path, args.out, args.config, sentinel=args.sentinel, pdf=args.pdf,
-                      config_local=args.config_local)
+                      config_local=args.config_local, prepared=args.prepared)
     rp = write_report(res["report"], args.out)
     print(res["path"])
     print(rp)

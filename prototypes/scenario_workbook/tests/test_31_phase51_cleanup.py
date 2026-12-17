@@ -75,7 +75,7 @@ def test_overview_and_notes_state_the_conventions(built):
     for key in ("key_term_middle", "key_term_range", "key_term_chance", "key_term_mean"):
         assert DD.lab(key) in terms, key
     assert labels.DASH_LEGEND not in terms
-    assert built["vals"]["Overview"].cell(3, 1).value == labels.DASH_LEGEND
+    assert built["vals"]["Overview"].cell(4, 1).value == labels.DASH_LEGEND      # [v0.6.9, JL-4] under the date line
     assert any(t.startswith(DD.lab("key_term_cases", less="\x00", more="\x00").split("\x00")[0]) for t in terms)
     assert not any("(middle case)" in v.lower() for v in col_a)
     ws = built["wb"]["Summary"]
@@ -143,8 +143,9 @@ def test_chart_notes_and_sizes(built):
     ch = by_title[DD.lab("chart_chances")]["chart"]
     size = next(d for n, d in ch["calls"] if n == "set_size")
     assert size["height"] >= 380
-    assert all(s["data_labels"]["font"]["size"] <= 6.5 and s.get("gap", 150) <= 30 for s in ch["series"])
-    cls = by_title[DD.lab("chart_class")]["chart"]["combine"]
+    # [v0.6.9, JL-1 c] the chance chart prints a page alone, so its value labels are 7-point
+    assert all(s["data_labels"]["font"]["size"] <= 7 and s.get("gap", 150) <= 30 for s in ch["series"])
+    cls = by_title[DD.lab("chart_class")]["chart"]           # [v0.6.9, JL-1 b] dot and whisker: one chart
     target = next(s for s in cls["series"] if s["name"] == DD.label("IN-098").split(" (")[0])
     lab = target["data_labels"]
     assert lab["position"] == "right" and lab["custom"][-1] is None
@@ -204,8 +205,11 @@ def test_page_title_and_wide_heading():
     ws.cell(2, 1, "Response based on client-input. " + "A long note. " * 20)
     ws.cell(4, 1, "scenario")
     lo.fit_heading_to_ab(ws, 4, 30)
-    assert ws.cell(1, 1).value == "F. What does a smaller class cost?"
-    assert ws.cell(1, 3).value == "Results at class sizes below the scenario's expected class (middle case)"
+    # [v0.6.9, PF-03] the whole title in A:B (repeated on every page), in order, nothing of it to the right
+    assert ws.cell(1, 1).value == ("F. What does a smaller class cost? Results at class sizes below the scenario's "
+                                   "expected class (middle case)")
+    assert ws.cell(1, 3).value is None
+    assert ws.row_dimensions[1].height > lo.LINE_PT * 11 / 9.0           # wrapped over more than one line
     assert ws.cell(2, 1).value is None and ws.cell(2, 3).value.startswith("Response based on client-input.")
     merged = [str(m) for m in ws.merged_cells.ranges]
     assert "A1:B1" in merged
