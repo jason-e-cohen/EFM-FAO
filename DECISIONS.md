@@ -4,6 +4,24 @@
 
 ## 1. Decisions by date
 
+### December 17, 2026, later (Jason): S7 open decisions accepted before review (dashboard track, DB-14 to DB-22)
+
+Jason accepted the advisor's recommendations on the open questions of `Spec_Dashboard_S7_v0.1.md` (section 11) before the S7 review. Documents changed: the S7 draft (status line, sections 2, 3, 4, 5, 6, 7, 10, 11); `CLAUDE.md` (Rules, the DB-12 extension, for DB-15).
+
+| Decision | IDs |
+|---|---|
+| Contract gaps G-1 to G-4 (S7 section 10: unkeyed award and step rows; no cell-level ledger figures or merit by band; no check statuses or per-scenario levers in the dump; `ntr_lo90`, `ntr_hi90`, `continuing_ntr`, `jd_ntr` and composed text outcomes without contract names). Route B for figures and checks: a request to the workbook track, through Jason, to extend spec 15 item 11 and `contract.py` after `polish-accepted`, with test 9 enumerating the new names and a test that every client-safe headline or standard output maps to a contract name. Route A (the dashboard's exporter reads `sw` objects without editing `sw`) for keys and display metadata, and as the fallback for everything if B is not ready for D4, flagged in the export's `extensions` block (DB-OD-5 closed) | DB-14 |
+| DB-12 extended to the ledger inputs live what-ifs need: the client's cell history counts and the merged config, including the local config's financial figures (continuing counts and award totals, revenue goal, applications to date, client-reported percentiles), may be stored in the client's own Supabase project (table `edition_inputs`), readable only by Frankel analysts and the compute service, not by client roles. Source files stay on the Mac; nothing student-level; the other limits stand (DB-OD-6 closed) | DB-15 |
+| A client-saved scenario enters a published edition only when an analyst adopts it and builds it into the next edition (DB-8 default confirmed; S7 section 5.6) (DB-OD-7 closed) | DB-16 |
+| Deployment: one app deployment and one compute deployment per client Supabase project, same code, separate URLs, keys and logs, no cross-client routing; the synthetic demo is one more (DB-OD-8 closed) | DB-17 |
+| Retention: editions, their drafts and the what-if cache are deleted 30 days after `visible_until`, with a deletion row in the audit log; the audit log is kept for the engagement plus one year; the cycle end date is entered by the analyst at publish (DB-OD-9 closed) | DB-18 |
+| All three named client roles (enrollment team, leadership, aid office) may run what-ifs and save scenarios (DB-OD-10 closed) | DB-19 |
+| Edition comparison in dashboard v1: side by side, no difference column (a difference would be a figure computed outside the ledger). The deferral of edition comparison of workbooks (section 3) is unchanged (DB-OD-11 closed) | DB-20 |
+| Dashboard-only client text (UI strings and dashboard wording of dictionary strings that name workbook sheets) lives in `dashboard/app/src/text/dashboard_text.csv`, owned by the dashboard track and reviewed by Jason like the workbook labels; `dictionary.csv` stays the workbook track's (DB-OD-12 closed) | DB-21 |
+| The segment goal chance on the dashboard is the normal form, as the workbook prints; the exact probability shows beside it in section H (DB-OD-13 closed) | DB-22 |
+
+**Next.** S7 review by a fresh Claude Code session (`Reviews, Audits, and Specs/Review_S7_v0.1.md`); findings settled; S7 v0.2 for sign-off. Jason passes the DB-14 request to the workbook track.
+
 ### December 17, 2026 (Jason): dashboard governance and Jason's answers on the plan (dashboard track, DB-7 to DB-13)
 
 | Decision | IDs |
@@ -370,3 +388,12 @@ Edition-to-edition comparison of workbooks (Dec 10); undergraduate wording of th
 | DB-OD-2 | Compute host for live what-ifs: Vercel Python function or a container service (decided by the D2 spike) | Dashboard track |
 | DB-OD-3 | Closed Dec 17 (DB-8): Richmond's users may save scenarios | Closed |
 | DB-OD-4 | Closed Dec 17 (DB-13): Supabase and Vercel as in DB-5 | Closed |
+| DB-OD-5 | Closed Dec 17 (DB-14): contract gaps by route B for figures and checks, A for keys and metadata | Closed |
+| DB-OD-6 | Closed Dec 17 (DB-15): DB-12 covers the ledger inputs in `edition_inputs` | Closed |
+| DB-OD-7 | Closed Dec 17 (DB-16): client-saved scenarios enter an edition only when an analyst adopts them | Closed |
+| DB-OD-8 | Closed Dec 17 (DB-17): one app and one compute deployment per client project | Closed |
+| DB-OD-9 | Closed Dec 17 (DB-18): deletion 30 days after visibility ends | Closed |
+| DB-OD-10 | Closed Dec 17 (DB-19): all three client roles may run and save what-ifs | Closed |
+| DB-OD-11 | Closed Dec 17 (DB-20): edition comparison side by side, no differences | Closed |
+| DB-OD-12 | Closed Dec 17 (DB-21): `dashboard_text.csv` for dashboard-only text | Closed |
+| DB-OD-13 | Closed Dec 17 (DB-22): normal-form segment goal chance | Closed |
