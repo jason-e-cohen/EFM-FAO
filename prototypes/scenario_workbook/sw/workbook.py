@@ -68,11 +68,13 @@ REPRO_SHEETS = ["README", "Inputs", "History", "Response", LEVERS, "Ledger_Low",
 MODE_LABEL = {"live": "Live", "reproduce": "Reproduce"}
 # [v0.6.9, JL-1] charts: rows (20 px each) of a chart printed two to a page and one to a page; the value-axis fit; the
 # inner plot area as a share of the chart, with the legend beside it (right) or without one
-CHART_ROWS_TWO, CHART_ROWS_ONE = 14, 30
+CHART_ROWS_TWO, CHART_ROWS_ONE = 19, 30          # [v0.6.10, FP-05] paired charts grow into the page's free space
 AXIS_PAD, AXIS_STEPS_TARGET, AXIS_STEPS_MIN, AXIS_STEPS_MAX = 0.05, 6, 5, 8
 PLOT_LAYOUT_LEGEND = {"x": 0.08, "y": 0.14, "width": 0.70, "height": 0.66}
 PLOT_LAYOUT = {"x": 0.08, "y": 0.14, "width": 0.80, "height": 0.66}
 PLOT_TALL = {"y": 0.08, "height": 0.80}
+PLOT_PAIRED = {"y": 0.11, "height": 0.73}       # [v0.6.10, FP-05] two charts on a page: the plot takes more of each
+CHART_MARGINS = {"top": 0.5, "bottom": 0.5}      # [v0.6.10, FP-05] inches; the header and footer sit at 0.3 in
 LABEL_CHARS = 62        # characters per line of a column-A Summary label (46 wide, Arial 9) [R4-02]
 SCEN_CHARS = 17.5       # characters per line of a scenario column (14 wide, Arial 9)
 POOL_PARTS_TITLE = "Working values: pool strip split at m = 1 (not printed)"        # R4-01
@@ -280,6 +282,8 @@ class Book:
             "h": F(dict(base, bold=True, bottom=1, text_wrap=True, valign="bottom", align="center")),
             # [v0.6.7, item 1] the label line under a printed page's header: one short line, not italic
             "labline": F(dict(base, font_size=8, font_color="#404040", text_wrap=True, valign="top")),
+            # [v0.6.10, FP-03] the Charts notice after a What-If edit moves a value past a chart's axis
+            "notice": F(dict(base, bold=True, font_color="#9C0006", valign="vcenter")),
             # [v0.6.7, item 2] the Overview's blocks: block headings, bullets and the narrative
             "blk": F(dict(base, bold=True, font_size=10)),
             "bul": F(dict(base, text_wrap=True, valign="top", indent=1)),
@@ -3934,8 +3938,9 @@ class Book:
         sv = self.shock["s"]
         # [v0.6.9, JL-2] the year-to-year variation in one plain sentence with the combined figure (live); its parts
         # and sources stay in Notes on method
-        self.ov_para(r, (NAR.template_formula(DD.lab("shapes_variation", s="{s}"), {"s": 'TEXT(in_s,"0.000")'}),
-                         DD.lab("shapes_variation", s=f"{labels.xl(sv, 3):.3f}")), last=last)
+        # [v0.6.10, FP-09] as a percentage with its meaning (TEXT(s,"0%"): s rounded to two decimals, times 100)
+        self.ov_para(r, (NAR.template_formula(DD.lab("shapes_variation", pct="{pct}"), {"pct": 'TEXT(in_s,"0%")'}),
+                         DD.lab("shapes_variation", pct=f"{labels.xl(sv, 2) * 100:.0f}%")), last=last)
         r += 1
         self.ov_para(r, DD.lab("shapes_inputs"), last=last)
         r += 1
@@ -4092,16 +4097,18 @@ class Book:
         for pi, (keys, kw) in enumerate(pages):
             if pi:
                 breaks.append(r)
+                # [v0.6.10, FP-02] a page that continues the Charts section carries its title, "(continued)"
+                self.txt(sh, r, 0, DD.lab("continued_title", title=DD.lab("charts_title")), "title")
+                r += 1
             v = self.write_note(sh, r, 0, r, 14, self.labline_text(**kw), "labline")
             ws.set_row(r, 11 * max(1, math.ceil(len(v) * 1.08 / 185)) + 3)
             self.chart_label_rows.append(r)
             r += 1
-            for i, k in enumerate(keys):
+            for k in keys:
                 n = rows_of[len(keys)]
                 pos[k] = (r, 0, W_FULL, n * 20)
                 page_of[k] = pi
-                r += n + 3 + (1 if i < len(keys) - 1 else 0)
-            r += 1
+                r += n + 3                    # [v0.6.10, FP-05] no blank rows between or after the charts
         r_end = r
         self.chart_axes = self.fit_chart_axes(S)            # [v0.6.9, JL-1 (a), (b), (d)] fitted at build
         r_data = r_end + 2
@@ -4230,7 +4237,7 @@ class Book:
 
         note_h = {}
 
-        def place(k, chart, title_rid, note, refs, legend=True, x=None, y=None, fitted=True):
+        def place(k, chart, title_rid, note, refs, legend=True, x=None, y=None, fitted=True, legend_skip=()):
             """[v0.6.7, item 5] Every chart has both axis titles (x, y: dictionary names) and a one-to-two-sentence
             note from the dictionary. [v0.6.9, JL-1] A chart whose value axis does not start at zero says so in its
             note; the legend sits beside the plot (right), and the plot area takes a fixed share of the chart."""
@@ -4246,12 +4253,17 @@ class Book:
                 d.update({"name": t_[0].upper() + t_[1:], "name_font": afont})
             chart.set_size({"width": w, "height": h})
             chart.set_chartarea({"border": {"none": True}})
-            chart.set_legend({"position": "right", "font": afont} if legend else {"none": True})
+            lg = {"position": "right", "font": afont}
+            if legend_skip:                      # [v0.6.10, FP-04] the legend names the reference lines only
+                lg["delete_series"] = list(legend_skip)
+            chart.set_legend(lg if legend else {"none": True})
             # [v0.6.9, JL-1 (c)] the inner plot area as a share of the chart: room for the title above, the value
             # labels and axis title at the left, the category labels and axis title below, the legend at the right
             lay = dict(PLOT_LAYOUT_LEGEND if legend else PLOT_LAYOUT)
             if h >= CHART_ROWS_ONE * 20:
                 lay.update(PLOT_TALL)                # a chart alone on its page: less room needed for title and axis
+            else:
+                lay.update(PLOT_PAIRED)
             chart.set_plotarea({"layout": lay})
             wb.insert(row, col, chart, {"x_offset": 6, "y_offset": 2, "object_position": 1})
             nr = (h + 19) // 20
@@ -4265,21 +4277,18 @@ class Book:
                                     "page": page_of[k], "key": k, "height_px": h,
                                     "axis": self.chart_axes.get(k)})
 
-        def fitted_axis(k, num_format):
-            """[v0.6.9, JL-1 (a), (b)] The value axis fitted at build (fit_chart_axes): bounds and a readable step."""
+        def fitted_axis(k, kind, base_dec=0):
+            """[v0.6.9, JL-1 (a), (b)] The value axis fitted at build (fit_chart_axes): bounds and a readable step.
+            [v0.6.10, FP-01] Its number format shows enough decimals for the step, so every gridline label prints its
+            exact value (axis_format)."""
             a = self.chart_axes[k]
-            return {"min": a["min"], "max": a["max"], "major_unit": a["step"], "num_format": num_format,
-                    "num_font": afont, "major_gridlines": grid}
+            return {"min": a["min"], "max": a["max"], "major_unit": a["step"],
+                    "num_format": self.axis_format(kind, a, base_dec), "num_font": afont, "major_gridlines": grid}
 
         Q = lambda r0_, c0_, r1_, c1_, s_=sh: rng(s_, r0_, c0_, r1_, c1_)  # noqa: E731
         short = lambda t: t.split(" (")[0]  # noqa: E731   a reference line's name without its unit
         sumrow = lambda k, inst=0: rng("Summary", srow(k, inst), 2, srow(k, inst), 1 + nS)  # noqa: E731
         cats = names_rng
-        lab_last = {"series_name": True, "position": "above", "font": afont,
-                    "custom": [{"delete": True}] * (nS - 1) + [None]}
-        # [v0.6.5, P5-2] the target's label sits right of the last scenario's dash
-        lab_target = {"series_name": True, "position": "right", "font": afont,
-                      "custom": [{"delete": True}] * (nS - 1) + [None]}
 
         def dot_whisker(key, plus, minus):
             """[v0.6.9, JL-1 (b)] The expected value as a dot in the scenario's color, its likely range as a whisker; no
@@ -4301,18 +4310,20 @@ class Book:
         ch, dots = dot_whisker("class", Q(*cp), Q(*cm))
         # the cap as a dashed line across the scenarios, labelled above its last point; each scenario's target as a
         # short dash, labelled right of the last
+        # [v0.6.10, FP-04] the cap and the target are named in the legend beside the plot, so no label sits on a dot,
+        # a line or the legend whatever the data
         ch.add_series({"name": short(DD.label("IN-099")), "categories": cats, "values": sumrow("IN-099"),
-                       "line": {"color": self.REF_LINE, "dash_type": "dash", "width": 1.5}, "marker": {"type": "none"},
-                       "data_labels": lab_last})
+                       "line": {"color": self.REF_LINE, "dash_type": "dash", "width": 1.5}, "marker": {"type": "none"}})
         ch.add_series({"name": short(DD.label("IN-098")), "categories": cats, "values": sumrow("IN-098"),
                        "line": {"none": True},
                        "marker": {"type": "dash", "size": 14, "fill": {"color": self.REF_LINE},
-                                  "border": {"color": self.REF_LINE}}, "data_labels": lab_target})
-        ch.set_y_axis(fitted_axis(0, "#,##0"))
+                                  "border": {"color": self.REF_LINE}}})
+        ch.set_y_axis(fitted_axis(0, "count"))
         ch.set_x_axis({"num_font": dict(afont, rotation=0)})          # [v0.6.7] names wrap, not tilt
         place(0, ch, DD.rid("chart_class"), DD.lab("chart_class_note"),
               {"values": sumrow("OUT-008"), "dots": dots, "plus": Q(*cp), "minus": Q(*cm), "cap": sumrow("IN-099"),
-               "target": sumrow("IN-098"), "categories": cats}, legend=False, x="axis_scenario", y="axis_students")
+               "target": sumrow("IN-098"), "categories": cats}, x="axis_scenario", y="axis_students",
+              legend_skip=range(nS))
         # 2. How much first-year net tuition revenue?
         npl, nmi = self.chart_data["ntr_plus"], self.chart_data["ntr_minus"]
         ch, dots = dot_whisker("ntr", Q(*npl), Q(*nmi))
@@ -4321,12 +4332,12 @@ class Book:
             ch.add_series({"name": short(DD.label("OUT-042")), "categories": cats,
                            "values": Q(*self.chart_data["goal"]),
                            "line": {"color": self.REF_LINE, "dash_type": "dash", "width": 1.5},
-                           "marker": {"type": "none"}, "data_labels": lab_last})
+                           "marker": {"type": "none"}})                     # [v0.6.10, FP-04] named in the legend
             refs2["goal"] = Q(*self.chart_data["goal"])
-        ch.set_y_axis(fitted_axis(1, '"$"#,##0.0,,"M"'))
+        ch.set_y_axis(fitted_axis(1, "usd_m", 1))
         ch.set_x_axis({"num_font": dict(afont, rotation=0)})
-        place(1, ch, DD.rid("chart_ntr"), DD.lab("chart_ntr_note"), refs2, legend=False, x="axis_scenario",
-              y="axis_ntr")
+        place(1, ch, DD.rid("chart_ntr"), DD.lab("chart_ntr_note"), refs2, legend="goal" in refs2, x="axis_scenario",
+              y="axis_ntr", legend_skip=range(nS))
         # 3. How likely is each outcome? (bars: 0 to 100%)
         ch = wb.add_chart({"type": "bar"})
         a0, _, a1_, _ = self.chart_data["chances"]
@@ -4361,7 +4372,7 @@ class Book:
             return out
 
         def scatter(which, col_name, title_rid, note, k, y_fmt, x_fmt, cap_x=None, marker=False, xgrid=(0, 1),
-                    x=None, y=None, cap_left=False):
+                    x=None, y=None):
             c = wb.add_chart({"type": "scatter", "subtype": "straight_with_markers"})
             refs = {"series": []}
             for j, (xr, yr) in enumerate(strip_series(which, col_name)):
@@ -4375,10 +4386,7 @@ class Book:
                 yr = Q(r_cap, 5, r_cap, 6)
                 c.add_series({"name": short(DD.label("IN-099")), "categories": xr, "values": yr,
                               "line": {"color": self.REF_LINE, "dash_type": "dash", "width": 1.5},
-                              "marker": {"type": "none"},
-                              # [v0.6.7, R51-09; v0.6.8, PP-18] the label below the line at its right end
-                              "data_labels": {"series_name": True, "position": "below" if cap_left else "above",
-                                              "font": afont, "custom": [{"delete": True}, None]}})
+                              "marker": {"type": "none"}})       # [v0.6.10, FP-04] named in the legend only
                 refs["cap"] = (xr, yr)
             if marker:
                 xr, yr = Q(r_mark, 1, r_mark, 2), Q(r_mark, 3, r_mark, 4)
@@ -4388,16 +4396,18 @@ class Book:
                               "data_labels": {"series_name": True, "position": "right", "font": afont,
                                               "custom": [{"delete": True}, None]}})
                 refs["marker"] = (xr, yr)
-            c.set_y_axis(fitted_axis(k, y_fmt))
-            c.set_x_axis({"num_format": x_fmt, "num_font": afont, "crossing": "min",
-                          "min": min(xgrid), "max": max(xgrid)})
+            c.set_y_axis(fitted_axis(k, *y_fmt))
+            # [v0.6.10, FP-01, FP-07] the horizontal axis is a value axis too: its labels fall at the plotted grid
+            # steps, in a format that prints them exactly
+            xa = self.grid_axis(xgrid)
+            c.set_x_axis({"num_format": self.axis_format("plain", xa, x_fmt), "num_font": afont, "crossing": "min",
+                          "min": xa["min"], "max": xa["max"], "major_unit": xa["step"]})
             place(k, c, title_rid, note, refs, x=x, y=y)
         # 4. What if applications grow more or less? and its companion
-        scatter("pool_strip", "class_mean", DD.rid("chart_pool"), DD.lab("chart_pool_note"), 3, "#,##0", "0.0",
-                cap_x=1, marker=True, xgrid=pg, x="axis_pool", y="axis_students",
-                cap_left=True)          # [v0.6.8, PP-18] the cap label below the line at its right end
-        scatter("pool_strip", "p_class_over_cap", DD.rid("chart_pool_cap"), DD.lab("chart_pool_cap_note"), 4, "0%",
-                "0.0", xgrid=pg, x="axis_pool", y="axis_chance_cap")
+        scatter("pool_strip", "class_mean", DD.rid("chart_pool"), DD.lab("chart_pool_note"), 3, ("count",), 1,
+                cap_x=1, marker=True, xgrid=pg, x="axis_pool", y="axis_students")
+        scatter("pool_strip", "p_class_over_cap", DD.rid("chart_pool_cap"), DD.lab("chart_pool_cap_note"), 4, ("pct",),
+                1, xgrid=pg, x="axis_pool", y="axis_chance_cap")
         # 5. What does a smaller class cost?
         if r_cs is not None:
             c = wb.add_chart({"type": "line"})
@@ -4406,16 +4416,16 @@ class Book:
                           "line": {"color": "#333333", "width": 2},
                           "marker": {"type": "circle", "size": 6, "fill": {"color": "#333333"},
                                      "border": {"color": "#333333"}}})
-            c.set_y_axis(fitted_axis(5, '"$"#,##0.00,,"M"'))
+            c.set_y_axis(fitted_axis(5, "usd_m", 2))
             c.set_x_axis({"num_font": afont})
             place(5, c, DD.rid("chart_class_size"), DD.lab("chart_class_size_note"),
                   {"categories": xr, "values": yr, "selector": ref(sh, r_cs, 1)}, x="axis_class_size", y="axis_ntr")
         # 6. What if tuition rises more or less?
         scatter("tuition_whatif", "ntr_y1", DD.rid("chart_tuition"), DD.lab("chart_tuition_note"), 6,
-                '"$"#,##0.00,,"M"', "0.0", xgrid=cfg["risk"]["tuition_grid"], x="axis_tuition", y="axis_ntr")
+                ("usd_m", 2), 1, xgrid=cfg["risk"]["tuition_grid"], x="axis_tuition", y="axis_ntr")
         # 7. What if more or fewer admits enroll?
         scatter("yield_strip", "class_mean", DD.rid("chart_yield"), DD.lab("chart_yield_note"),
-                7, "#,##0", "0", cap_x=3, xgrid=yg, x="axis_yield", y="axis_students", cap_left=True)
+                7, ("count",), 0, cap_x=3, xgrid=yg, x="axis_yield", y="axis_students")
         # 8. Where do merit dollars go? (bars from zero; the top fitted)
         ch = wb.add_chart({"type": "column"})
         m0, m1 = self.merit_band_rows
@@ -4425,26 +4435,29 @@ class Book:
             ch.add_series({"name": S[j], "categories": refs8["categories"], "values": v,
                            "fill": {"color": self.scen_color(j)}, "border": {"none": True}})
             refs8["series"].append(v)
-        ch.set_y_axis(fitted_axis(8, '"$"#,##0.0,,"M"'))
+        ch.set_y_axis(fitted_axis(8, "usd_m", 1))
         ch.set_x_axis({"num_font": afont})
         place(8, ch, DD.rid("chart_merit"), DD.lab("chart_merit_note"), refs8, x="axis_band", y="axis_merit")
         for rr, hh in note_h.items():
             ws.set_row(rr, round(hh, 1))
         CH.draw(self.wb, ws, wb.inserts)
         # print: landscape at 75% (lo.MIN_SCALE or above), one page per group of charts
-        self.chart_print = {"rows": r_end, "cols": 15, "breaks": breaks, "scale": 75, "col_width": 9}
+        self.chart_print = {"rows": r_end, "cols": 15, "breaks": breaks, "scale": 75, "col_width": 9,
+                            "margins": dict(CHART_MARGINS)}
         self.chart_inserts = wb.inserts
         ws.print_area(0, 0, self.chart_print["rows"] - 1, self.chart_print["cols"] - 1)
         self.page_header(sh)
         ws.set_h_pagebreaks(self.chart_print["breaks"])
         ws.set_print_scale(self.chart_print["scale"])
+        ws.set_margins(**self.chart_print["margins"])
 
     @staticmethod
-    def nice_axis(values, zero_base=False, lo_clip=None, hi_clip=None):
+    def nice_axis(values, zero_base=False, lo_clip=None, hi_clip=None, whole=False):
         """[v0.6.9, JL-1 (a)] A value axis fitted to the plotted values: the span of the values with a margin of
         AXIS_PAD of it on each side, widened to a readable step (1, 2, 2.5 or 5 times a power of ten) so the axis has
         AXIS_STEPS_MIN to AXIS_STEPS_MAX gridline intervals. zero_base: bars, whose length is their value, start at
-        zero. lo_clip, hi_clip: bounds the axis never passes (0 and 1 for a chance). Returns {min, max, step}."""
+        zero. lo_clip, hi_clip: bounds the axis never passes (0 and 1 for a chance). whole [v0.6.10, FP-01]: only whole
+        steps (an axis of students), so its labels need no decimals. Returns {min, max, step}."""
         v = [float(x) for x in values if isinstance(x, (int, float)) and not isinstance(x, bool) and x == x]
         lo, hi = (min(v), max(v)) if v else (0.0, 1.0)
         if zero_base:
@@ -4471,6 +4484,8 @@ class Book:
             return a0, a1
         # the readable step whose interval count lies in AXIS_STEPS_MIN to AXIS_STEPS_MAX, nearest AXIS_STEPS_TARGET
         cands = [m * mag * k for k in (0.1, 1, 10) for m in (1, 2, 2.5, 5)]
+        if whole:
+            cands = [st for st in cands if st >= 1 and abs(st - round(st)) < 1e-9] or [1.0]
         scored = []
         for st in cands:
             a0, a1 = bounds(st)
@@ -4480,6 +4495,48 @@ class Book:
         _, _, _, step, amin, amax = min(scored)
         r6 = lambda x: float(f"{x:.10g}")  # noqa: E731
         return {"min": r6(amin), "max": r6(amax), "step": r6(step)}
+
+    @staticmethod
+    def axis_decimals(x):
+        """[v0.6.10, FP-01] The fewest decimals (0 to 6) that print x exactly."""
+        for d in range(7):
+            y = x * 10 ** d
+            if abs(y - round(y)) < 1e-6:
+                return d
+        return 6
+
+    AXIS_SCALE = {"count": 1.0, "plain": 1.0, "usd_m": 1e6, "pct": 0.01}
+
+    @classmethod
+    def axis_format(cls, kind, a, base_dec=0):
+        """[v0.6.10, FP-01] A value axis's number format with enough decimals for its bounds and step, so every gridline
+        label (min + i x step) prints its exact value: at least base_dec decimals (the chart's usual format), more
+        where the step needs them (a step of $0.25M prints as $0.25M, not $0.3M). kind: count (#,##0), plain (0),
+        usd_m (dollars in millions, "$"#,##0.0,,"M"), pct (0%)."""
+        sc = cls.AXIS_SCALE[kind]
+        d = max([base_dec] + [cls.axis_decimals(float(a[k]) / sc) for k in ("min", "max", "step")])
+        frac = "." + "0" * d if d else ""
+        return {"count": f"#,##0{frac}", "plain": f"0{frac}", "usd_m": f'"$"#,##0{frac},,"M"', "pct": f"0{frac}%"}[kind]
+
+    @classmethod
+    def grid_axis(cls, grid):
+        """[v0.6.10, FP-01, FP-07] A horizontal value axis over a what-if grid: from its first to its last value, with a
+        step that falls on every grid value (the grid's common spacing; at most 20 intervals, otherwise a readable step
+        from nice_axis)."""
+        g = sorted(float(x) for x in grid)
+        lo, hi = g[0], g[-1]
+        if hi <= lo:
+            return {"min": lo - 1.0, "max": hi + 1.0, "step": 1.0}
+        u = 10 ** 6
+        ints = [round((x - lo) * u) for x in g]
+        step = 0
+        for x in ints[1:]:
+            step = math.gcd(step, x)
+        step = step / u
+        if step <= 0 or (hi - lo) / step > 20:
+            return cls.nice_axis(g)
+        r6 = lambda x: float(f"{x:.10g}")  # noqa: E731
+        return {"min": r6(lo), "max": r6(hi), "step": r6(step)}
 
     def fit_chart_axes(self, S):
         """[v0.6.9, JL-1] Each chart's value axis, fixed at build from the values it plots (every scenario's, so the
@@ -4506,18 +4563,19 @@ class Book:
                                                                           if isinstance(v, (int, float))]})
             out[k] = a
         cap = float(cfg["class"]["cap"])
-        add(0, [rowvals("OUT-009"), rowvals("OUT-010"), rowvals("OUT-008"), rowvals("IN-099"), rowvals("IN-098")])
+        add(0, [rowvals("OUT-009"), rowvals("OUT-010"), rowvals("OUT-008"), rowvals("IN-099"), rowvals("IN-098")],
+            whole=True)
         ntr = [rowvals("OUT-039"), rowvals("OUT-040"), rowvals("OUT-038")]
         if cfg.get("ntr_target") is not None:
             ntr.append(rowvals("OUT-042"))
         add(1, ntr)
         out[2] = {"min": 0.0, "max": 1.0, "step": 0.1, "ranges": [], "values": []}
-        add(3, [colvals("pool_strip", "class_mean"), ("in_class_cap", [cap])])
+        add(3, [colvals("pool_strip", "class_mean"), ("in_class_cap", [cap])], whole=True)
         add(4, [colvals("pool_strip", "p_class_over_cap")], lo_clip=0.0, hi_clip=1.0)
         if "class_table" in self.strip_pos:
             add(5, [colvals("class_table", "ntr_y1")])
         add(6, [colvals("tuition_whatif", "ntr_y1")])
-        add(7, [colvals("yield_strip", "class_mean"), ("in_class_cap", [cap])])
+        add(7, [colvals("yield_strip", "class_mean"), ("in_class_cap", [cap])], whole=True)
         m0, m1 = self.merit_band_rows
         add(8, [(rng("Distribution", m0, 2, m1, 1 + nS),
                  [self.expected.get(("Distribution", r, 2 + j)) for r in range(m0, m1 + 1) for j in range(nS)])],
@@ -4858,6 +4916,7 @@ class Book:
                 f'IF(({tgt}<{RLO})+({tgt}>{RHI})>0,{xs(CFG_RANGE_CHECK_TARGET)},"OK"))))',
                 check_class_range(cfg, *scenario_class_range(cfg, sc), sc.class_target, sc.class_cap))
         # [v0.6.9, JL-1 (d)] each chart's value axis is fixed at build: flag a plotted value outside it after an edit
+        axis_rows = []
         for k, ax in sorted(getattr(self, "chart_axes", {}).items()):
             if not ax["ranges"]:
                 continue
@@ -4866,9 +4925,18 @@ class Book:
             hi_x = "MAX(" + ",".join(ax["ranges"]) + ")"
             v = ax["values"]
             out = bool(v) and (min(v) < ax["min"] - 1e-9 or max(v) > ax["max"] + 1e-9)
+            axis_rows.append((self.cr, out))
             row(DD.label("CK-062"), m["title"],
                 f'IF(({lo_x}<{ax["min"]!r})+({hi_x}>{ax["max"]!r})>0,{xs(labels.CHART_AXIS_OUT)},"OK")',
                 labels.CHART_AXIS_OUT if out else "OK")
+        if axis_rows and "Charts" in self.ws:
+            # [v0.6.10, FP-03] a live line at the top of the Charts sheet, beside the title, when any chart-axis row
+            # fires; empty otherwise
+            ck = rng("Checks", axis_rows[0][0], 2, axis_rows[-1][0], 2)
+            self.ws["Charts"].merge_range(0, 3, 0, 14, "", self.f["notice"])
+            self.fx("Charts", 0, 3, f'IF(SUMPRODUCT(--({ck}={xs(labels.CHART_AXIS_OUT)}))>0,'
+                                    f'{xs(DD.lab("charts_notice"))},"")',
+                    DD.lab("charts_notice") if any(o for _, o in axis_rows) else "", "notice")
         # [v0.6.7, N42] class-size table: a band-cut column left off the print turns non-zero after an edit
         if "class_table" in self.strip_pos and not self.repro:
             r0_, r1_, _ = self.strip_pos["class_table"]

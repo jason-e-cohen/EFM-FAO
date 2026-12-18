@@ -355,6 +355,37 @@ def _pdf_pages(path):
         return len(re.findall(rb"/Type\s*/Page[^s]", fh.read()))
 
 
+def test_every_printed_page_has_its_title(main_wb, lo_profile, tmp_path):
+    """[v0.6.10, FP-02] Every printed page carries its section's title in its first row: the render prints a sheet that
+    runs to more than one page (About These Figures, the Overview, every Summary section) as one sheet per page, the
+    title whole on the first and with "(continued)" on the later ones; each Charts page starts with "Charts" or
+    "Charts (continued)". The PDF has exactly one page per page sheet and per Charts page, so no page is printed
+    without its title row."""
+    book = str(tmp_path / "book.xlsx")
+    pdf = lo.render_summary_pdf(main_wb["path"], str(tmp_path / "pdf"), profile=lo_profile, keep_render=book)
+    wb = openpyxl.load_workbook(book)
+    planned, cont = 0, 0
+    for name in wb.sheetnames:
+        ws = wb[name]
+        if ws.sheet_state != "visible":
+            continue
+        if name == "Charts":
+            starts = [1] + [b.id + 1 for b in ws.row_breaks.brk]
+            for i, r in enumerate(starts):
+                want = DD.lab("charts_title") if i == 0 else lo.continued_title(DD.lab("charts_title"))
+                assert ws.cell(r, 1).value == want, ("Charts", r, ws.cell(r, 1).value)
+            planned += len(starts)
+            continue
+        planned += 1
+        t1 = str(ws.cell(1, 1).value or "")
+        is_cont = bool(re.search(r"p\d+$", name))
+        assert t1 and (ws.cell(1, 1).font.b or ws.cell(1, 1).font.sz >= 11), name
+        assert t1.endswith(" (continued)") == is_cont, (name, t1)
+        cont += is_cont
+    assert cont >= 10
+    assert _pdf_pages(pdf) == planned, (_pdf_pages(pdf), planned)
+
+
 def test_render_overview_and_charts(main_wb, lo_profile, tmp_path):
     """Spec v0.6.4 CP-4 to CP-6: the PDF opens with About These Figures (0F, N47), the Overview, then the charts, then
     the Summary sections. The render workbook (output/phase4/Summary_render_book.xlsx) has those three as its first
@@ -369,8 +400,9 @@ def test_render_overview_and_charts(main_wb, lo_profile, tmp_path):
     pdf = lo.render_summary_pdf(main_wb["path"], str(tmp_path / "pdf"), profile=lo_profile, keep_render=book)
     assert os.path.getsize(pdf) > 10_000
     wb = openpyxl.load_workbook(book)
-    names = wb.sheetnames
-    # [v0.6.8, N47] About These Figures first, then the Overview and the charts
+    # [v0.6.8, N47] About These Figures first, then the Overview and the charts; [v0.6.10, FP-02] each with the sheets
+    # of its later pages ("<name> p2" ...) after it
+    names = [n for n in wb.sheetnames if not re.search(r" p\d+$", n)]
     assert names[:3] == ["About These Figures", "Overview", "Charts"] and names[3] == "S01", names[:4]
     assert [wb[n].sheet_state for n in names[:3]] == ["visible", "visible", "visible"]
     assert wb["Summary"].sheet_state == "hidden" and wb["Distribution"].sheet_state == "hidden"
@@ -405,7 +437,7 @@ def test_render_overview_and_charts(main_wb, lo_profile, tmp_path):
     # About These Figures and the Overview, through LibreOffice: at most three pages ([v0.6.7, item 2]; 0F N47)
     only = openpyxl.load_workbook(book)
     for n in list(only.sheetnames):
-        if n not in ("About These Figures", "Overview"):
+        if not re.match(r"^(About These Figures|Overview)( p\d+)?$", n):
             del only[n]
     p = str(tmp_path / "overview_only.xlsx")
     only.save(p)

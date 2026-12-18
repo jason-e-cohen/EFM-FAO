@@ -34,7 +34,7 @@ CLIENT = (ABOUT, "Overview", "Charts", "Summary")
 SMALL = "Smaller class, scaled awards"
 C = "{http://schemas.openxmlformats.org/drawingml/2006/chart}"
 A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
-PLOT_MIN_PT = 100.0          # the smallest printed plot area (inner plot height on the page), in points
+PLOT_MIN_PT = 150.0          # the smallest printed plot area (inner plot height on the page), in points [0H, FP-05]
 AXIS_MARGIN = 0.35           # the axis spans the plotted values with at most this share of the axis left empty
 
 

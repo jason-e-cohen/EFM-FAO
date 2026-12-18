@@ -81,7 +81,7 @@ EXCEL_TESTS = ["test_03_excel_equals_python.py", "test_06_reproduce.py", "test_0
                "test_09_reconciliation.py", "test_18_v06_blocks.py", "test_23_above_floor.py",
                "test_26_marker_excel.py", "test_27_fix_pass.py", "test_29_charts.py", "test_30_two_part_s.py",
                "test_32_pd1.py", "test_33_pd11.py", "test_34_polish.py", "test_35_polish_fix.py",
-               "test_36_final_polish.py"]
+               "test_36_final_polish.py", "test_37_last_polish.py"]
 DESELECT = []          # node-id prefixes passed to pytest --deselect (set from the command line)
 
 # (id, source, file, old, new, description). `old` must occur exactly once in the file.
@@ -1324,6 +1324,24 @@ def _retarget_final(lst):
 
 MUTANTS = _retarget_final(MUTANTS) + FINAL_MUTANTS
 EXCEL_MUTANTS = _retarget_final(EXCEL_MUTANTS) + FINAL_EXCEL_MUTANTS
+
+# Last polish fixes [spec 0H]: its mutants, and earlier mutants retargeted where this pass rewrote their target text
+# (tests/mutants_last.py)
+from mutants_last import LAST_EXCEL_MUTANTS, LAST_MUTANTS, RETARGETED_LAST  # noqa: E402
+
+
+def _retarget_last(lst):
+    out = []
+    for m in lst:
+        if m[0] in RETARGETED_LAST:
+            o, n, note = RETARGETED_LAST[m[0]]
+            m = (m[0], m[1], m[2], o, n, f"{m[5]} [retargeted in the last polish fixes: {note}]")
+        out.append(m)
+    return out
+
+
+MUTANTS = _retarget_last(MUTANTS) + LAST_MUTANTS
+EXCEL_MUTANTS = _retarget_last(EXCEL_MUTANTS) + LAST_EXCEL_MUTANTS
 
 # Survivors accepted because they cannot change any result on valid input: id -> reason. Empty unless a run shows
 # a survivor that meets that bar.

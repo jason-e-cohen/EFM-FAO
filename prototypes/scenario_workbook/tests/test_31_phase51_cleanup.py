@@ -147,9 +147,8 @@ def test_chart_notes_and_sizes(built):
     assert all(s["data_labels"]["font"]["size"] <= 7 and s.get("gap", 150) <= 30 for s in ch["series"])
     cls = by_title[DD.lab("chart_class")]["chart"]           # [v0.6.9, JL-1 b] dot and whisker: one chart
     target = next(s for s in cls["series"] if s["name"] == DD.label("IN-098").split(" (")[0])
-    lab = target["data_labels"]
-    assert lab["position"] == "right" and lab["custom"][-1] is None
-    assert all(x == {"delete": True} for x in lab["custom"][:-1])
+    # [v0.6.10, FP-04] the target is named in the legend, not labelled on the plot (test 37 checks the legend)
+    assert "data_labels" not in target
     # the note rows hold the notes: a row height at least the lines the note needs, shared by side-by-side charts
     assert spec["print"]["scale"] >= 75
 

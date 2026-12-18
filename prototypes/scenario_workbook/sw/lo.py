@@ -564,6 +564,8 @@ def title_rows(ws):
 def _row_h(ws, r, heights=None):
     if heights and r in heights:
         return heights[r]
+    if ws.row_dimensions[r].hidden:                     # [v0.6.10, FP-02] a hidden row does not print
+        return 0.0
     return ws.row_dimensions[r].height or ROW_PT
 
 
@@ -607,6 +609,262 @@ def keep_headings(ws, nrows, scale, first=None, maxc=None, reps=None, heights=No
             used = rep_h
         used += h
     return added
+
+
+# [v0.6.10, FP-02, FP-10] Page sheets. A printed sheet that runs to more than one page is printed as one sheet per page:
+# each shows its top rows (the title, the statement and the table's header row) and that page's rows, the other rows
+# hidden; a section printed across pages also hides the other pages' columns. So every page starts with the section
+# title, "(continued)" after the first page, and its statement at the left margin. Page ends come from the page model
+# (page_last_rows' fill, with FILL of a page used, so LibreOffice's own fill never breaks earlier), never leave a heading
+# as a page's last row and never cut a merged block.
+FILL_FIT = 1.0               # a page sheet fitted to one page (LibreOffice shrinks it slightly if the model is short)
+FILL_FIXED = 0.94            # a page sheet at a fixed scale (a section printed across pages)
+XW_PAGE_HEIGHT_PT = 504.0    # an XlsxWriter sheet's printed height: landscape Letter less 0.75 in top and bottom
+
+
+def continued_title(title):
+    """The section title on a page after the first."""
+    from . import dictionary as DD
+    return DD.lab("continued_title", title=str(title).strip())
+
+
+def band_ends(ws, nrows, scale, top_first, top_next, breaks=(), heads=(), no_end=(), heights=None,
+              fill=FILL_FIT, page_h=PAGE_HEIGHT_PT, first_row=None):
+    """[v0.6.10, FP-02] The last row of each page when every page is its own sheet: the first page shows rows 1 to its
+    end (rows 1 .. first_row - 1 are its top rows, top_first points high); each later page shows the top rows
+    (top_next points high) and the rows after the previous end. breaks: rows after which a page must end (keep_headings).
+    A page never ends on a heading (heads) or inside a merged block (no_end: rows whose next row belongs to the same
+    block). Returns the end rows of every page but the last."""
+    cap = page_h / scale * fill
+    first_row = first_row or 2
+    h = {r: _row_h(ws, r, heights) for r in range(first_row, nrows + 1)}
+    ends, start, used = [], first_row, top_first
+    r = first_row
+    while r <= nrows:
+        if used + h[r] > cap and r > start:
+            e = r - 1
+            while e > start and (e in heads or e in no_end):
+                e -= 1
+            if e < start:
+                e = r - 1
+            ends.append(e)
+            start, used, r = e + 1, top_next, e + 1
+            continue
+        used += h[r]
+        if r in breaks and r < nrows:
+            ends.append(r)
+            start, used = r + 1, top_next
+        r += 1
+    return ends
+
+
+def _merge_blocks(ws):
+    """Rows whose next row belongs to the same vertical merge."""
+    out = set()
+    for m in ws.merged_cells.ranges:
+        out.update(range(m.min_row, m.max_row))
+    return out
+
+
+def _vis_width(ws, cols):
+    from openpyxl.utils import get_column_letter
+    return sum(col_pt(ws.column_dimensions[get_column_letter(c)].width or 10) for c in cols)
+
+
+def _set_text_row(ws, r, text, c_last, cols):
+    """Text across columns A..c_last of row r (merged, wrapped, top), its height from the visible width."""
+    from copy import copy
+    cell = ws.cell(r, 1)
+    cell.value = text
+    al = copy(cell.alignment)
+    al.wrap_text, al.vertical, al.horizontal = True, "top", "left"
+    cell.alignment = al
+    if c_last > 1:
+        ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=c_last)
+    bold, size, ind = font_of(cell)
+    w = _vis_width(ws, cols) - PAD_PT - GAP_PT - ind
+    ws.row_dimensions[r].height = LINE_PT * size / 9.0 * lines_pt(text, w, bold, size) + 2
+
+
+def _unmerge_row(ws, r, c_from=1):
+    for m in list(ws.merged_cells.ranges):
+        if m.min_row == r == m.max_row and m.min_col >= c_from:
+            ws.unmerge_cells(str(m))
+
+
+def _group_sheet(ws, g, groups, top, nrows, maxc, title):
+    """A copy of section sheet ws (printed across pages) for column group g: columns A, B and the group's columns
+    shown, the others hidden; the title, and every text row copied over each page's columns (the statement, notes,
+    footnotes), set from column A across the shown columns. Returns (sheet, rows left blank by the hidden columns)."""
+    from copy import copy
+    from openpyxl.utils import get_column_letter
+    wb = ws.parent
+    g0, g1 = groups[g]
+    gs = wb.copy_worksheet(ws)
+    shown = [1, 2] + list(range(g0, g1 + 1))
+    for c in range(3, maxc + 1):
+        if c not in shown:
+            gs.column_dimensions[get_column_letter(c)].hidden = True
+    _unmerge_row(gs, 1)
+    for c in range(2, maxc + 1):
+        gs.cell(1, c).value = None
+    _set_text_row(gs, 1, title, g1, shown)
+    blank = set()
+    starts = [a for a, _ in groups]
+    for r in range(2, nrows + 1):
+        if any(gs.cell(r, c).value not in (None, "") for c in (1, 2)):
+            continue
+        texts = {c: gs.cell(r, c).value for c in starts if isinstance(gs.cell(r, c).value, str) and gs.cell(r, c).value}
+        if g0 in texts:
+            src = gs.cell(r, g0)
+            text = texts[g0]
+            a1 = gs.cell(r, 1)
+            a1.font, a1.fill, a1.alignment = copy(src.font), copy(src.fill), copy(src.alignment)
+            _unmerge_row(gs, r, 3)
+            for c in range(3, maxc + 1):                   # the copies over the other pages' columns
+                gs.cell(r, c).value = None
+            _set_text_row(gs, r, text, g1, shown)
+        elif r > top and not any(gs.cell(r, c).value not in (None, "") for c in shown):
+            blank.add(r)
+        elif r <= top and not any(gs.cell(r, c).value not in (None, "") for c in shown) and \
+                any(gs.cell(r, c).value not in (None, "") for c in range(3, maxc + 1)):
+            blank.add(r)                                   # a note shown over the first page's columns only
+    return gs, blank
+
+
+def _page_sheet_setup(ps, src, nrows, maxc, top, fixed_scale, header, footer):
+    from openpyxl.utils import get_column_letter
+    ps.print_area = f"A1:{get_column_letter(maxc)}{nrows}"
+    from openpyxl.worksheet.pagebreak import ColBreak, RowBreak
+    ps.print_title_rows = f"1:{top}"           # only if LibreOffice's fill breaks a page the model did not
+    ps.print_title_cols = None
+    ps.row_breaks, ps.col_breaks = RowBreak(), ColBreak()     # one page per sheet
+    ps.page_setup.orientation = "landscape"
+    ps.page_setup.paperSize = ps.PAPERSIZE_LETTER
+    if fixed_scale:
+        ps.sheet_properties.pageSetUpPr.fitToPage = False
+        ps.page_setup.scale = fixed_scale
+    else:
+        ps.sheet_properties.pageSetUpPr.fitToPage = True
+        ps.page_setup.fitToWidth, ps.page_setup.fitToHeight = 1, 1
+    ps.oddHeader.center.text = header
+    ps.oddFooter.center.text = footer
+
+
+def paginate_sections(wb, scales):
+    """[v0.6.10, FP-02, FP-10] Replace each section sheet of wb (from _section_copy) that prints on more than one page by
+    one sheet per page, in reading order (across, then down): the first keeps the sheet's name, the others are named
+    "<name>p<k>". scales: {sheet name: print scale} as _section_copy laid them out. Returns
+    [(sheet name, title shown, first page of its section)]."""
+    from openpyxl.utils import get_column_letter, range_boundaries
+    plan = []
+    for ws in list(wb.worksheets):
+        pa = ws.print_area if isinstance(ws.print_area, str) else ws.print_area[0]
+        _, _, maxc, nrows = range_boundaries(pa.split("!")[-1].replace("$", ""))
+        title = str(ws.cell(1, 1).value or "")
+        scale = scales.get(ws.title, 1.0)
+        across = bool(ws.print_title_cols)
+        reps = title_rows(ws)
+        top = reps[-1] if reps else 1
+        header, footer = ws.oddHeader.center.text, ws.oddFooter.center.text
+        if across:
+            cb = sorted(b.id for b in ws.col_breaks.brk)
+            groups, g0 = [], 3
+            for b in cb:
+                groups.append((g0, b))
+                g0 = b + 1
+            groups.append((g0, maxc))
+        else:
+            groups = [(1, maxc)]
+        breaks = {b.id for b in ws.row_breaks.brk}
+        heads = heading_rows(ws, top + 1, nrows, maxc)
+        no_end = _merge_blocks(ws)
+        # the sheets of the first row of pages: one per column group
+        if across:
+            firsts = [_group_sheet(ws, g, groups, top, nrows, maxc, title if g == 0 else continued_title(title))
+                      for g in range(len(groups))]
+        else:
+            firsts = [(ws, set())]
+        # the model's row heights: the tallest over the groups; the top rows on the first and on later pages
+        heights = {}
+        for gs, blank in firsts:
+            for r in range(1, nrows + 1):
+                h = 0.0 if r in blank else _row_h(gs, r)
+                heights[r] = max(heights.get(r, 0.0), h)
+        top_first = max(sum(0.0 if r in blank else _row_h(gs, r) for r in range(1, top + 1)) for gs, blank in firsts)
+        cont_h = []
+        for gs, blank in firsts:
+            bold, size, _ = font_of(gs.cell(1, 1))
+            m1 = next((m for m in gs.merged_cells.ranges if m.min_row == 1 and m.min_col == 1), None)
+            cols = range(1, (m1.max_col if m1 else maxc) + 1)
+            w = sum(_vis_width(gs, [c]) for c in cols if not gs.column_dimensions[get_column_letter(c)].hidden)
+            w -= PAD_PT + GAP_PT
+            h1 = LINE_PT * size / 9.0 * lines_pt(continued_title(title), w, bold, size) + 2
+            cont_h.append(max(h1, _row_h(gs, 1)) + sum(0.0 if r in blank else _row_h(gs, r) for r in range(2, top + 1)))
+        top_next = max(cont_h)
+        fixed = int(MIN_SCALE * 100) if across else None
+        bend = lambda f: band_ends(ws, nrows, scale, top_first, top_next, breaks=breaks, heads=heads,  # noqa: E731
+                                   no_end=no_end, heights=heights, fill=f, first_row=top + 1)
+        ends = bend(FILL_FIXED if across else FILL_FIT)
+        if ends and not across:
+            # [v0.6.6, PD-1] a last page holding a sliver (ORPHAN_SHARE of a page or less) is folded back: the pages
+            # are filled fuller, and LibreOffice prints each fitted to its page, so no smaller than MIN_SCALE
+            last_h = sum(heights.get(r, 0.0) for r in range(ends[-1] + 1, nrows + 1))
+            if last_h * scale <= ORPHAN_SHARE * PAGE_HEIGHT_PT:
+                f = FILL_FIT
+                while f <= scale / MIN_SCALE:
+                    e2 = bend(f)
+                    if len(e2) < len(ends):
+                        ends = e2
+                        break
+                    f += 0.01
+        if not ends and len(groups) == 1:
+            plan.append((ws.title, title, True))
+            continue
+        bands = []
+        s = top + 1
+        for e in ends + [nrows]:
+            bands.append((s, e))
+            s = e + 1
+        # every page's sheet copied from the untouched first-row sheets before any of them is changed
+        sheet = {(b, g): (gs if b == 0 else wb.copy_worksheet(gs))
+                 for b in range(len(bands)) for g, (gs, _) in enumerate(firsts)}
+        pages = []
+        for b, (s, e) in enumerate(bands):
+            for g, (_, blank) in enumerate(firsts):
+                ps = sheet[(b, g)]
+                if b and not across:
+                    ps.cell(1, 1).value = continued_title(title)
+                    m1 = next((m for m in ps.merged_cells.ranges if m.min_row == 1 and m.min_col == 1), None)
+                    if m1 is None:
+                        fit_title(ps, maxc)
+                    else:
+                        bold, size, _ = font_of(ps.cell(1, 1))
+                        w = _vis_width(ps, range(1, m1.max_col + 1)) - PAD_PT - GAP_PT
+                        ps.row_dimensions[1].height = LINE_PT * size / 9.0 * lines_pt(ps.cell(1, 1).value, w, bold,
+                                                                                    size) + 2
+                elif b and across and g == 0:
+                    _unmerge_row(ps, 1)
+                    shown = [1, 2] + list(range(groups[0][0], groups[0][1] + 1))
+                    _set_text_row(ps, 1, continued_title(title), groups[0][1], shown)
+                for r in range(2, nrows + 1):
+                    if r in blank or (r > top and not s <= r <= e):
+                        ps.row_dimensions[r].hidden = True
+                _page_sheet_setup(ps, ws, nrows, maxc, top, fixed, header, footer)
+                pages.append((ps, str(ps.cell(1, 1).value)))
+        # replace ws by its pages, in reading order
+        idx = wb.worksheets.index(ws)
+        name = ws.title
+        keep = {id(p) for p, _ in pages}
+        if id(ws) not in keep:
+            wb.remove(ws)
+        for p, _ in pages:
+            wb._sheets.remove(p)
+        for k, (p, shown_title) in enumerate(pages):
+            p.title = name if k == 0 else f"{name}p{k + 1}"
+            wb._sheets.insert(idx + k, p)
+            plan.append((p.title, shown_title, k == 0))
+    return plan
 
 
 def page_setup(ws, maxc, header_row, nrows=None):
@@ -818,6 +1076,63 @@ def collapse_not_used(ws, maxc, nrows):
     return removed
 
 
+def merge_note_row(ws, maxc, nrows):
+    """[v0.6.10, FP-11] A row whose only figure-column text is labels.NOT_USED_ENTERING or labels.CONTINUING_MOVES (the
+    tuition what-if's continuing-student row) has that text merged over the figure columns that carry a header,
+    left-aligned and wrapped, as collapse_not_used does (PF-07), so it does not wrap down one column."""
+    from copy import copy
+    from . import labels
+    top, covered = _merged_at(ws)
+    merged = covered | set(top)
+    texts = (labels.NOT_USED_ENTERING, labels.CONTINUING_MOVES)
+    for r in range(2, nrows + 1):
+        cells = [c for c in range(3, maxc + 1) if ws.cell(r, c).value not in (None, "")]
+        # a row already merged (the collapsed whole-JD row, PF-07) keeps the layout collapse_not_used gave it
+        if len(cells) != 1 or ws.cell(r, cells[0]).value not in texts or (r, cells[0]) in merged:
+            continue
+        c0 = cells[0]
+        hr = next((h for h in range(r - 1, 0, -1) if _is_header(ws.cell(h, 1))), None)
+        if hr is None:
+            continue
+        c_end = max([c for c in range(c0, maxc + 1) if ws.cell(hr, c).value not in (None, "")] or [c0])
+        nu = ws.cell(r, c0)
+        al = copy(nu.alignment)
+        al.horizontal, al.wrap_text, al.vertical = "left", True, "top"
+        al.indent = 0
+        nu.alignment = al
+        if c_end > c0:
+            ws.merge_cells(start_row=r, start_column=c0, end_row=r, end_column=c_end)
+
+
+def date_line_one_line(ws, maxc, nrows, header=None):
+    """[v0.6.10, FP-08] The date line under the Summary's title runs across its row (merged over the section's columns),
+    so it prints on one line; where even that is too narrow it breaks at its separator, never mid-phrase."""
+    from copy import copy
+    from openpyxl.utils import get_column_letter
+    from . import dictionary as DD
+    pre = DD.lab("prepared_line", date="{d}").split("{d}")[0]
+    _, covered = _merged_at(ws)
+    for r in range(2, min(nrows, 4) + 1):
+        cell = ws.cell(r, 1)
+        v = cell.value
+        if not (isinstance(v, str) and (v == header or v.startswith(pre))) or (r, 1) in covered:
+            continue
+        if any(ws.cell(r, c).value not in (None, "") for c in range(2, maxc + 1)):
+            continue
+        if maxc > 1:
+            ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=maxc)
+        bold, size, ind = font_of(cell)
+        cap = sum(col_pt(ws.column_dimensions[get_column_letter(c)].width or 10) for c in range(1, maxc + 1))
+        cap -= PAD_PT + GAP_PT + ind
+        al = copy(cell.alignment)
+        al.vertical = "top"
+        if text_pt(v, bold, size) > cap and " | " in v:
+            cell.value = v.replace(" | ", "\n")
+            al.wrap_text = True
+            ws.row_dimensions[r].height = LINE_PT * size / 9.0 * (v.count(" | ") + 1) + 2
+        cell.alignment = al
+
+
 def pad_after_numbers(ws, maxc, nrows):
     """Phase 4.2 (section 7): in a figure column where a left-aligned text follows a number (a status after a count, a
     flag after a dollar figure, the hold text after a probability), every left-aligned text is indented one level, so
@@ -979,11 +1294,13 @@ def _section_copy(src_ws, wb_out, shock_illustrative, rich=None, header=None):
             nd.width, nd.min, nd.max = dim.width, dim.min, dim.max
         nrows = r1 - r0 + 1
         nrows -= collapse_not_used(ws, maxc, nrows)            # [v0.6.5, P5-2]
+        merge_note_row(ws, maxc, nrows)                         # [v0.6.10, FP-11]
         _split_column_dims(ws, maxc, src_ws, cmap, first)
         pad_after_numbers(ws, maxc, nrows)
         dash_right(ws, maxc, nrows)                            # [v0.6.8, PP-09] before the widths are fitted
         merge_held(ws, maxc, nrows)
         fit_columns(ws, maxc, nrows)
+        date_line_one_line(ws, maxc, nrows, header)            # [v0.6.10, FP-08]
         merge_label_ab(ws, nrows, header_row)
         wrap_overflow(ws, maxc, nrows)
         settle_gaps(ws, maxc, nrows)
@@ -1107,6 +1424,43 @@ def _col_widths(src_ws):
     return widths
 
 
+def _hidden_cols(src_ws):
+    """The hidden columns (1-based) of an openpyxl sheet [v0.6.10, FP-02]."""
+    from openpyxl.utils import column_index_from_string
+    out = set()
+    for key, dim in src_ws.column_dimensions.items():
+        if dim.hidden:
+            lo_, hi_ = dim.min or column_index_from_string(key), dim.max or column_index_from_string(key)
+            out.update(range(lo_, hi_ + 1))
+    return out
+
+
+def _xw_pages(wb, cache, src, name, rows, cols, scale, top_first, top_next, next_rows, first_row, breaks=(),
+              heads=(), heights=None, rich=None, clamp=False):
+    """[v0.6.10, FP-02] An XlsxWriter copy of src (About These Figures, the Overview) per printed page: the first page
+    rows 1 .. its end; each later page its title "(continued)", the rows in next_rows (the statement and the rows
+    repeated with it) and its own rows, the others hidden. Returns [(sheet, hidden rows (1-based), first page?)]."""
+    ends = band_ends(src, rows, scale, top_first, top_next, breaks=set(breaks), heads=set(heads),
+                     no_end=_merge_blocks(src), heights=heights, page_h=XW_PAGE_HEIGHT_PT, first_row=first_row)
+    out, s = [], first_row
+    for b, e in enumerate(ends + [rows]):
+        nm = name if b == 0 else f"{name} p{b + 1}"
+        ws = _transcribe(src, wb, nm, cache, clamp=clamp, rows=rows, cols=cols, rich=rich)
+        hid = set(range(e + 1, rows + 1))
+        if b:
+            hid |= {r for r in range(2, first_row) if r not in next_rows} | set(range(first_row, s))
+            ws.write_string(0, 0, continued_title(src.cell(1, 1).value), _xw_format(wb, cache, src.cell(1, 1)))
+        out.append((ws, hid, b == 0))
+        s = e + 1
+    return out
+
+
+def _hide_rows(ws, src, hid, heights=None):
+    for r in sorted(hid):
+        h = (heights or {}).get(r) or src.row_dimensions[r].height or ROW_PT
+        ws.set_row(r - 1, h, None, {"hidden": True})
+
+
 def rich_map(xlsx):
     """[v0.6.7, N12; v0.6.8, PP-05, PP-06] Bold runs in the built workbook (labels with bold markup, written as rich
     strings), by position: {sheet: {(row, col): [(piece, bold)]}} (1-based). Keyed by cell, not by text, so a header
@@ -1189,12 +1543,15 @@ def _transcribe(src_ws, wb, name, cache, clamp=False, rows=None, cols=None, valu
             for r in range(m.min_row, m.max_row + 1):
                 for c in range(m.min_col, m.max_col + 1):
                     covered.add((r, c))
+        hid_c = _hidden_cols(src_ws)
         for c, w in _col_widths(src_ws).items():
             if c <= c_max + 1:
-                ws.set_column(c - 1, c - 1, w)
+                ws.set_column(c - 1, c - 1, w, None, {"hidden": True} if c in hid_c else {})
         for r in range(1, r_max + 1):
             h = src_ws.row_dimensions[r].height
-            if h:
+            if src_ws.row_dimensions[r].hidden:            # [v0.6.10, FP-02] a page sheet's rows of other pages
+                ws.set_row(r - 1, h or ROW_PT, None, {"hidden": True})
+            elif h:
                 ws.set_row(r - 1, h)
     for row in src_ws.iter_rows(min_row=1, max_row=r_max, max_col=c_max):
         for cell in row:
@@ -1290,10 +1647,6 @@ def _render_book(path, rc_wb, sections_wb, spec, illustrative, rich=None, header
     if spec.get("about_sheet") in rc_wb.sheetnames:        # [v0.6.8, N47] About These Figures, before the Overview
         ab = rc_wb[spec["about_sheet"]]
         ab_rows = spec["about_print_rows"]
-        ws = _transcribe(ab, wb, spec["about_sheet"], cache, rows=ab_rows, cols=ov_cols,
-                         rich=(rich or {}).get(spec["about_sheet"]))
-        for c, w in enumerate(spec["overview_widths"]):
-            ws.set_column(c, c, w)
         # the paragraphs are formulas: each row is fitted to its recalculated text (an empty sentence, such as the
         # class-target sentence with every target in range, takes a thin row)
         cap = sum(col_pt(w) for w in spec["overview_widths"]) - PAD_PT - GAP_PT
@@ -1303,38 +1656,51 @@ def _render_book(path, rc_wb, sections_wb, spec, illustrative, rich=None, header
             t = "" if cell.value is None else str(cell.value)
             bold, size, ind = font_of(cell)
             ab_h[r + 1] = LINE_PT * size / 9.0 * lines_pt(t, cap - ind - 6, bold, size) + 2 if t.strip() else 3
-            ws.set_row(r, ab_h[r + 1])
         # [v0.6.9, PF-05] no heading as a page's last row
         ab_sc = min(1.0, PAGE_WIDTH_PT / (cap + PAD_PT + GAP_PT))
         lr_ab = spec.get("about_print", {}).get("label_row", 1)
         ab_brk = keep_headings(ab, ab_rows, ab_sc, first=lr_ab + 2, maxc=ov_cols, reps=[lr_ab + 1], heights=ab_h)
-        if ab_brk:
-            ws.set_h_pagebreaks(ab_brk)
-        ws.set_landscape()
-        ws.set_paper(1)
-        ws.fit_to_pages(1, 0)
-        ws.repeat_rows(spec.get("about_print", {}).get("label_row", 1))
-        ws.print_area(0, 0, ab_rows - 1, ov_cols - 1)
-        ws.set_header("&C" + _header_text(header))                 # [v0.6.9, JL-7]
-        ws.set_footer(PAGE_FOOTER)
-    ws = _transcribe(rc_wb["Overview"], wb, "Overview", cache, clamp=illustrative, rows=ov_rows, cols=ov_cols,
-                     rich=(rich or {}).get("Overview"))
-    for c, w in enumerate(spec["overview_widths"]):      # the build's widths (LibreOffice saves its own units)
-        ws.set_column(c, c, w)
-    ws.set_landscape()
-    ws.set_paper(1)
-    ws.fit_to_pages(1, 0)
+        # [v0.6.10, FP-02] one sheet per printed page, each with the title (continued after the first) and statement
+        th = lambda rows_: sum(_row_h(ab, r, ab_h) for r in rows_)  # noqa: E731
+        for ws, hid, first in _xw_pages(wb, cache, ab, spec["about_sheet"], ab_rows, ov_cols, ab_sc,
+                                        th(range(1, lr_ab + 2)), th([1, lr_ab + 1]), {lr_ab + 1}, lr_ab + 2,
+                                        breaks=ab_brk, heads=heading_rows(ab, lr_ab + 2, ab_rows, ov_cols),
+                                        heights=ab_h, rich=(rich or {}).get(spec["about_sheet"])):
+            for c, w in enumerate(spec["overview_widths"]):
+                ws.set_column(c, c, w)
+            for r, h in ab_h.items():
+                ws.set_row(r - 1, h)
+            _hide_rows(ws, ab, hid, ab_h)
+            ws.set_landscape()
+            ws.set_paper(1)
+            ws.fit_to_pages(1, 1)
+            ws.repeat_rows(lr_ab)
+            ws.print_area(0, 0, ab_rows - 1, ov_cols - 1)
+            ws.set_header("&C" + _header_text(header))                 # [v0.6.9, JL-7]
+            ws.set_footer(PAGE_FOOTER)
     op = spec["overview_print"]              # [v0.6.8, N47] the label line, legend and header repeated on each page
-    ws.repeat_rows(op["label_row"], op["head_row"])
+    ov = rc_wb["Overview"]
     # [v0.6.9, PF-05] no section heading as a page's last row
     ov_sc = min(1.0, PAGE_WIDTH_PT / sum(col_pt(w) for w in spec["overview_widths"]))
-    ov_brk = keep_headings(rc_wb["Overview"], ov_rows, ov_sc, first=op["head_row"] + 2, maxc=ov_cols,
-                           reps=list(range(op["label_row"] + 1, op["head_row"] + 2)))
-    if ov_brk:
-        ws.set_h_pagebreaks(ov_brk)
-    ws.print_area(0, 0, ov_rows - 1, ov_cols - 1)
-    ws.set_header("&C" + _header_text(header))
-    ws.set_footer(PAGE_FOOTER)
+    reps = list(range(op["label_row"] + 1, op["head_row"] + 2))
+    ov_brk = keep_headings(ov, ov_rows, ov_sc, first=op["head_row"] + 2, maxc=ov_cols, reps=reps)
+    # [v0.6.10, FP-02] one sheet per printed page: the title (continued after the first), the statement, legend and
+    # table header on each
+    th = lambda rows_: sum(_row_h(ov, r) for r in rows_)  # noqa: E731
+    for ws, hid, first in _xw_pages(wb, cache, ov, "Overview", ov_rows, ov_cols, ov_sc, th(range(1, op["head_row"] + 2)),
+                                    th([1] + reps), set(reps), op["head_row"] + 2, breaks=ov_brk,
+                                    heads=heading_rows(ov, op["head_row"] + 2, ov_rows, ov_cols),
+                                    rich=(rich or {}).get("Overview"), clamp=illustrative):
+        for c, w in enumerate(spec["overview_widths"]):  # the build's widths (LibreOffice saves its own units)
+            ws.set_column(c, c, w)
+        _hide_rows(ws, ov, hid)
+        ws.set_landscape()
+        ws.set_paper(1)
+        ws.fit_to_pages(1, 1)
+        ws.repeat_rows(op["label_row"], op["head_row"])
+        ws.print_area(0, 0, ov_rows - 1, ov_cols - 1)
+        ws.set_header("&C" + _header_text(header))
+        ws.set_footer(PAGE_FOOTER)
     pr = spec["print"]
     ws = _transcribe(rc_wb["Charts"], wb, "Charts", cache)
     ws.set_column(0, pr["cols"] - 1, pr["col_width"])    # the build's widths, so the charts keep their size
@@ -1344,6 +1710,8 @@ def _render_book(path, rc_wb, sections_wb, spec, illustrative, rich=None, header
     ws.print_area(0, 0, pr["rows"] - 1, pr["cols"] - 1)
     ws.set_h_pagebreaks(pr["breaks"])
     ws.set_print_scale(pr["scale"])
+    if pr.get("margins"):                                  # [v0.6.10, FP-05]
+        ws.set_margins(**pr["margins"])
     ws.set_header("&C" + _header_text(header))
     ws.set_footer(PAGE_FOOTER)
     for sw_ in sections_wb.worksheets:
@@ -1376,16 +1744,22 @@ def render_summary_pdf(xlsx, out_dir, profile=None, keep_sections=None, keep_ren
         out.remove(out.active)
         rich = rich_map(xlsx)
         header = date_line_of(wb)                                 # [v0.6.9, JL-7]
-        _section_copy(wb["Summary"], out, illustrative, rich=rich.get("Summary"), header=header)
+        layout = _section_copy(wb["Summary"], out, illustrative, rich=rich.get("Summary"), header=header)
+        scales = {name: sc for name, _, sc, _ in layout}
         stem = os.path.splitext(os.path.basename(xlsx))[0]
         only = os.path.join(tmp, f"{stem}_Summary.xlsx")
         out.save(only)
         if keep_sections:
             shutil.copyfile(only, keep_sections)
+        # [v0.6.10, FP-02, FP-10] a section that prints on more than one page: one sheet per page
+        sections = openpyxl.load_workbook(only, rich_text=True)
+        paginate_sections(sections, scales)
+        paged = os.path.join(tmp, f"{stem}_Summary_pages.xlsx")
+        sections.save(paged)
         spec = CH.load(xlsx)
         if spec is not None and "Overview" in wb.sheetnames:
             src = os.path.join(tmp, f"{stem}_render.xlsx")
-            sections = openpyxl.load_workbook(only, rich_text=True)
+            sections = openpyxl.load_workbook(paged, rich_text=True)
             _render_book(src, wb, sections, spec, illustrative, rich=rich, header=header)
             if keep_render:
                 shutil.copyfile(src, keep_render)
@@ -1393,6 +1767,9 @@ def render_summary_pdf(xlsx, out_dir, profile=None, keep_sections=None, keep_ren
             final = os.path.join(out_dir, f"{stem}_Summary.pdf")
             shutil.move(pdf, final)
             return final
-        return _convert(only, out_dir, "pdf:calc_pdf_Export", profile=prof)
+        pdf = _convert(paged, out_dir, "pdf:calc_pdf_Export", profile=prof)
+        final = os.path.join(out_dir, f"{stem}_Summary.pdf")
+        shutil.move(pdf, final)
+        return final
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

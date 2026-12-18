@@ -13,10 +13,10 @@ Columns: `role` follows Methods_Reference section 8 (primary, derived, display; 
 | [Inputs: cell data](#layer-input-data) | 10 | 10 | 0 | 0 |
 | [Inputs: other workbook cells](#layer-input-workbook) | 11 | 0 | 11 | 0 |
 | [Ledger columns](#layer-ledger) | 40 | 18 | 20 | 2 |
-| [Outputs](#layer-output) | 373 | 121 | 232 | 20 |
+| [Outputs](#layer-output) | 375 | 121 | 234 | 20 |
 | [Checks](#layer-check) | 63 | 0 | 63 | 0 |
 | [Internals](#layer-internal) | 65 | 0 | 1 | 64 |
-| Total | 685 | 229 | 368 | 88 |
+| Total | 687 | 229 | 370 | 88 |
 
 - [Index by analyst name](#index-by-analyst-name)
 
@@ -8934,10 +8934,10 @@ Plain-language statement part in place of ASSUMPTION_LABEL; a live formula on th
 
 #### OUT-379 `shapes_variation`: Narrative: year-to-year variation
 
-About These Figures sentence: the combined variation s, live from Inputs; the parts (s_year, s_base) and their sources stay in Notes on method.
+About These Figures sentence: the combined variation s as a percentage (TEXT of s, whole percent), live from Inputs; the parts (s_year, s_base) and their sources stay in Notes on method.
 
-- Client label: "Normal year-to-year swings in enrollment are built in at a combined variation of {s}; Notes on method gives its parts and sources." (drafted, for review)
-- Client definition: The year-to-year variation in one plain sentence, with its combined figure.
+- Client label: "Normal year-to-year swings in enrollment are built in: yields that typically move about {pct} up or down from one year to the next, beyond enrollment chance. Notes on method gives the parts and sources." (drafted, for review)
+- Client definition: The year-to-year variation in one plain sentence, as a percentage with its meaning.
 - Section A, order -3.85, tier headline
 - Excel: About These Figures sheet, What shapes these figures
 - Unit: text; dimensions: scalar
@@ -8945,7 +8945,7 @@ About These Figures sentence: the combined variation s, live from Inputs; the pa
 - Fed by: none
 - Feeds: none
 - Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
-- References: spec 0G item 13 (JL-2); CLAUDE.md label rule (Dec 10); tests: 7; 28; 36
+- References: spec 0G item 13 (JL-2); spec 0H item 8 (FP-09); CLAUDE.md label rule (Dec 10); tests: 7; 28; 36; 37
 
 <a id="OUT-380"></a>
 
@@ -9524,6 +9524,40 @@ Fixed text, spec 0E.
 - Feeds: none
 - Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
 - References: spec 0E (polish pass); tests: 7; 28
+
+<a id="OUT-383"></a>
+
+#### OUT-383 `continued_title`: Continued title
+
+Title row of every printed page after a section's first: the section title with (continued); the render prints a section that runs to more than one page as one sheet per page.
+
+- Client label: "{title} (continued)" (drafted, for review)
+- Client definition: The section's title on each page that continues it.
+- Section H, order 988.6, tier technical
+- Excel: Printed pages (PDF render) and the Charts sheet: the title row of every page after a section's first
+- Unit: text; dimensions: scalar
+- Formula: fixed text
+- Fed by: none
+- Feeds: none
+- Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
+- References: spec 0H item 2 (FP-02); tests: 37
+
+<a id="OUT-384"></a>
+
+#### OUT-384 `charts_notice`: Charts notice
+
+Live line at the top of the Charts sheet: prints when any chart-axis row on Checks reads CHART_AXIS_OUT; empty otherwise.
+
+- Client label: "After edits on the What-If sheet, some values fall outside a chart's range; rebuild the workbook to redraw the charts." (drafted, for review)
+- Client definition: Shown at the top of the Charts sheet when a What-If edit moves a plotted value past a chart's axis.
+- Section H, order 988.7, tier technical
+- Excel: Charts sheet, the top row beside the title (live; empty unless a chart-axis row on Checks fires)
+- Unit: text; dimensions: scalar
+- Formula: fixed text
+- Fed by: [CK-062](#CK-062)
+- Feeds: none
+- Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
+- References: spec 0H item 3 (FP-03); tests: 37
 
 <a id="layer-check"></a>
 
@@ -10581,7 +10615,7 @@ One row per chart with a fitted axis: OK while the smallest and largest plotted 
 - Unit: text; dimensions: scalar
 - Formula: fixed text
 - Fed by: [CK-063](#CK-063)
-- Feeds: none
+- Feeds: [OUT-384](#OUT-384)
 - Role: display; response: N; shock: N; detail: supporting; client-safe: Y; status: live
 - References: spec 0G item 12 (JL-1 d); tests: 36
 
@@ -11848,6 +11882,7 @@ The one cell every printed copy of the variation label reads (R51-01): SHOCK_LAB
 | `chart_yield` | [OUT-287](#OUT-287) |
 | `chart_yield_note` | [OUT-348](#OUT-348) |
 | `Charts: every plotted value inside its chart's value axis` | [CK-062](#CK-062) |
+| `charts_notice` | [OUT-384](#OUT-384) |
 | `charts_title` | [OUT-261](#OUT-261) |
 | `Class against cap and acceptable range (a result, not a warning; Middle case)` | [CK-026](#CK-026) |
 | `Class target at most the cap` | [CK-027](#CK-027) |
@@ -11904,6 +11939,7 @@ The one cell every printed copy of the variation label reads (R51-01): SHOCK_LAB
 | `cohort` | [IN-120](#IN-120) |
 | `config` | [OUT-157](#OUT-157) |
 | `config hash (sha256)` | [OUT-158](#OUT-158) |
+| `continued_title` | [OUT-383](#OUT-383) |
 | `continuing` | [IN-138](#IN-138) |
 | `continuing.awards_usd` | [IN-137](#IN-137) |
 | `continuing.paying_count` | [IN-036](#IN-036) |

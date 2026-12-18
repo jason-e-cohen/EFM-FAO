@@ -241,7 +241,8 @@ def test_excel_follows_an_edit_to_history(main_wb, lo_profile):
     assert not any(risk.shock_text(run.cfg, run.cells) in t for t in summ)
     # About These Figures gives the combined figure in one plain sentence, live from Inputs
     about = [str(c.value) for row in got["About These Figures"].iter_rows() for c in row if isinstance(c.value, str)]
-    assert DD.lab("shapes_variation", s=f"{p2['s']:.3f}") in about
+    # [v0.6.10, FP-09] the combined s prints as a whole percentage (TEXT(in_s,"0%"), Excel's rounding)
+    assert DD.lab("shapes_variation", pct=f"{labels.xl(p2['s'], 2) * 100:.0f}%") in about
     # R51-01 [v0.6.6, PD-1]: every copy that remains follows: each is a formula on the Summary label cell
     copies = lay["shock_copies"]
     assert len(copies) >= 1 and not {c[0] for c in copies} & {"Overview", "Charts", "About These Figures"}

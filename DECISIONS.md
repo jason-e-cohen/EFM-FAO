@@ -4,6 +4,30 @@
 
 ## 1. Decisions by date
 
+### December 18, 2026 (Jason): last polish fixes (spec 0H) accepted; polish-accepted
+
+| Decision | IDs |
+|---|---|
+| Spec 0H built (`Report_Polish_Last_Build.md`; synthetic build `720ffde6679a`; suite 519 passed, 3 skipped with the fixture, 449 and 73 without; mutation 310 of 310 Python, N107 and N223 caught on rerun after the FP-11 fix, 226 of 226 Excel, 0 timeouts, `--standing` nothing unresolved; longest quoted formula piece 255 characters; label review v6) and reviewed (`Review_Polish_Last_Build.md`: claims reproduce; named ranges equal the `93153d8` checkpoint for the main, held and reproduce builds; all 85 pages of the main and held PDFs checked; three Low, five nits, none Critical, High or Medium). Desktop Excel for Mac on `720ffde6679a` (Dec 18): 64,626 formula cells, 0 value mismatches, 0 at -999, 0 formula differences (`output/excel_check/720ffde6679a.json`). Jason reviewed and accepts. The polish pass (0E to 0H) is accepted; tag `polish-accepted` | 0H |
+| LP-01 (Low): the slowest Excel-mode mutant took 842 s against the 900 s limit. Raise the Excel-mode limit to 1,500 s before PD-2's first mutation run; a timeout still never counts as caught | LP-01 |
+| LP-02 (Low): the Charts notice fires on small What-If edits when a money axis is narrow, and prints only on the first Charts page. The trigger is correct (the chart would clip) and the built PDF carries no notice, so it stays as built; in PD-2 the notice repeats on each Charts page holding an affected chart. Axis margins are not widened (fitted axes answer Jason's note on compressed axes) | LP-02 |
+| LP-03 (Low) and the review's nits (held pp. 25 and 28 blank title line; legends against the plot edge on the pool and yield charts; README line 3 cites spec v0.6.8; the four layout quirks present since the checkpoint, including the "A. Class size" band) go to PD-2's pre-delivery pass. LP-03: Excel's own print of the Summary sheet gets its section title on continued pages, without the LibreOffice clipping that removed repeated columns A:B | LP-03 |
+
+### December 17, 2026, evening (Jason): S7 review settled; S7 v0.2 (dashboard track, DB-23 to DB-28)
+
+S7 v0.1 reviewed by a fresh Claude Code session (`Reviews, Audits, and Specs/Review_S7_v0.1.md`: S7R-1 to S7R-29; 0 Critical, 4 High, 13 Medium, 11 Low, 1 nit; G-1 to G-4 confirmed on a synthetic run, G-1 and G-4 larger than stated; draft identity holds). The advisor spot-checked three claims (the conditional 5%/95% display, the What-If lever rows not client-safe, printed figures without contract names); all hold. Every finding accepted with the dispositions in `Spec_Dashboard_S7_v0.2.md` section 14. Documents changed: `Spec_Dashboard_S7_v0.2.md` (new; v0.1 to `_superseded/`); `CLAUDE.md` file map.
+
+| Decision | IDs |
+|---|---|
+| DB-14 widened. The request to the workbook track (through Jason, after `polish-accepted`) is one export function in `sw/` returning keyed ranges, contract names for every figure the Overview, Summary and Charts print (the S7R-1 list by dictionary id, the effective goal, cell-level ledger figures, merit by band as an `sw` function), per-scenario checks, the display mask per printed position (the writer's "--", hold, flagged-range, class-table and 5%/95% rules), the printed text with placeholders filled (footnotes and What-If lever labels included), and chart axis settings; usable on a run with an appended draft; tested against what the built workbook prints (S7 section 10). The dashboard holds no display rule the writer holds | DB-23 |
+| Design artifact of views 2 and 3 after S7 v0.2 settles and before sign-off (DB-11's timing kept). Walkthrough with a client enrollment-team user at D6 (roadmap phase 4); Jason may also show the synthetic deployment to that team at D4 | DB-24 |
+| The synthetic demo is exempt from the default small-cell rule when shown to prospects: synthetic data, no real students (PP-02); its sign-off record says so; only synthetic data is ever shown to prospects or in marketing (Jason, Dec 17) | DB-25 |
+| If D2 chooses a compute host other than Vercel, Cat's hosting sign-off is extended to it (provider, region, log retention) before any client edition's inputs reach it (S7R-11) | DB-26 |
+| The S7R dispositions in S7 v0.2 section 14, including: loader refuses a `client_id` or project mismatch (S7R-3); client exports under `~/client_data/<client>/editions/`, in-repository paths refused, messages without values (S7R-4); hold applied to every printed position (S7R-2); DB-14's fallback limited to figures tested against the workbook cell that prints them, merit by band and cell-level figures wait (S7R-10); compute service without a service-role key where possible, writes through `security definer` functions (S7R-12, S7R-13); parity tolerance fixed at FR-72's and the screen compared with the workbook's printed text (S7R-17) | DB-27 |
+| DB-20 adds edition comparison to DB-1's v1 list. Request to the workbook track: read spec 0G item 14's deferral as workbooks only (S7R-22) | DB-28 |
+
+**Next.** Focused re-review of S7 v0.2 (fresh Claude Code session); settle its findings; Design artifact of views 2 and 3 for Jason's markup (DB-24); sign-off. Jason passes the DB-23 request (S7 section 10) to the workbook track.
+
 ### December 17, 2026, later (Jason): S7 open decisions accepted before review (dashboard track, DB-14 to DB-22)
 
 Jason accepted the advisor's recommendations on the open questions of `Spec_Dashboard_S7_v0.1.md` (section 11) before the S7 review. Documents changed: the S7 draft (status line, sections 2, 3, 4, 5, 6, 7, 10, 11); `CLAUDE.md` (Rules, the DB-12 extension, for DB-15).
