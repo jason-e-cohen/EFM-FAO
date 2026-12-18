@@ -630,7 +630,7 @@ Descriptive only. None of these enters the price model or the decision-time fore
 - **Any other client** keeps the default unless it elects otherwise in writing.
 - **Files [v2.8, B2-3].** The Excel workbook and the policy lookup file follow the engagement's `small_cell_policy` and go only to the named roles through the secure channel; the cover note names the roles. Under the default policy, the workbook's count columns are suppressed as on the dashboard. (Cat to confirm.)
 - **Policy document [v2.8, B2-3].** The scholarship policy document carries award amounts by cell, which describe policy, not students. Projected counts by cell appear in it only under the engagement's policy.
-- **Public and marketing material [v2.8, B2-3].** Always the default rule (no cell under 10, complementary suppression), whatever the client elects. Client-specific material is never public.
+- **Public and marketing material [v2.8, B2-3].** Always the default rule (no cell under 10, complementary suppression), whatever the client elects. Client-specific material is never public. **[v2.8, DB-25]** Exception: synthetic demo data (no real students) may be shown to prospects without suppression (Jason, Dec 18, 2026; Cat confirmed).
 
 ### Consumer data: purpose, gates and guardrails [v2.6]
 
